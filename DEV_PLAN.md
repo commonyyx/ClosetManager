@@ -162,7 +162,7 @@
   - 状态：已实现并通过本地编译与 Room/Robolectric 测试；schema JSON 已导出（2026-12-29）；首版 v1 无迁移
   - 验收：Member/Item/ItemPhoto/Outfit/OutfitItem/WearLog/WearLogItem/Capture/ChatMessage/ToolInvocation/MemberFact 表结构；含 memberId；v1 可建库；导出 schema；状态/枚举冻结
 - [x] T-019 GitHub Actions 云端构建
-  - 状态：已推送 `main`，Actions 运行 #1（17bd285）、#2（266a59e，文档提交）、#3（56c690b，工具名修复）、#4（c03386d，文档提交）、#5（76bf175，0.2.2 协议加固）、#6（0109464，文档提交）与 #7（6d2f247，0.2.3 链接输入引导）全部步骤成功，产出 artifact `wardrobe-debug-apk`；用户已在小米真机安装 debug APK 并测试 AI 输入（2026-12-29）；云端 artifact 匿名下载受 GitHub 401 限制，需登录后下载
+  - 状态：已推送 `main`，Actions 运行 #1（17bd285）、#2（266a59e，文档提交）、#3（56c690b，工具名修复）、#4（c03386d，文档提交）、#5（76bf175，0.2.2 协议加固）、#6（0109464，文档提交）、#7（6d2f247，0.2.3 链接输入引导）、#8（f922392，文档提交）与 #9（b62c8f9，0.2.5 链接入库与样本库）全部步骤成功，产出 artifact `wardrobe-debug-apk`；已在 Redmi K70 真机安装 ADB 调试包并实测（2026-12-29）；云端 artifact 匿名下载受 GitHub 401 限制，需登录后下载
   - 验收：push 后自动产出 `app-debug.apk` artifact；小米可安装
 - [~] T-003 成员管理
   - 验收：首次启动用传统表单添加第一位；不预置；增删改归档；关系快捷名；身高/体重/尺码/偏好/避雷可选填写并可在成员详情编辑；成员详情展示来自对话的 MemberFact（带来源、可编辑删除、可撤销）
@@ -271,6 +271,7 @@
 - 2026-12-29 购物链接入库（0.2.4/0.2.5）：新增 `data/link/LinkPreview.kt`（URL 提取、分享标题提取、OpenGraph/JSON-LD/`<img>` 解析）、`HttpLinkPreviewFetcher`（仅 HTTPS 公网地址、手动重定向校验、DNS 私有地址过滤、HTML 2MB/图片 8MB 上限、错误降级）、`PhotoStore.importBytesToUploads`、`ConversationRepository.encodeAttachments`；`AgentOrchestrator` 在用户消息含链接时先抓取标题/描述/价格/主图，主图保存为当前消息附件（`kind=LINK_IMAGE`，`attachmentId=link-<hash>`）并把元数据写入模型上下文；无可用主图时明确提示不要调用入库；每次最多处理 3 个链接；系统提示同步调整。Debug 构建的 `MainActivity` 支持 `ACTION_SEND` 的 `debug_auto_send` 测试参数（仅 `BuildConfig.DEBUG` 生效）以便在只能使用 ADB 分享 Intent 的真机上自动发送。新增 `ProductHtmlParserTest` 5 项、`HttpLinkPreviewFetcherTest` 3 项、`AgentOrchestratorTest` 链接端到端 1 项并更新提示测试。本地复验：61/61 项测试通过，LintDebug 0 error/11 warning（新增 UseKtx 1），assembleDebug 成功；APK 27,819,403 bytes，SHA-256 CBBC6B9E34F39386F10B15BA376706D7AFDACF4C2F8E029FA5FF39D34796DC14；versionCode 6 / versionName 0.2.5；签名证书仍为 f8581d50…7870。
 - 2026-12-29 真机实测（Redmi K70 / HyperOS 4.0 / Android 17，ADB 设备 `78e2b4f7`）：用户确认 0.2.3 图片识别可用；通过 ADB 安装 0.2.5 后，用 `ACTION_SEND` 分享京东链接 `https://item.jd.com/10080539602940.html`（文字“please ingest this product …”）触发真实链路：输入消息出现商品主图缩略图；`hy4-flash` 调用 `wardrobe_ingest` 自动入库“黑色立领轻薄羽绒服”（成员张振宇，鸭鸭，159 元）；在 App 内点击撤销后卡片显示“已撤销”。随后用淘宝短链 `https://e.tb.cn/h.jAPRhM63Sby7FBR?tk=AE1g6ICM4bvMF937` 测试：抓取不到标题/描述/主图，模型正确回答无法直接识别入库并引导保存商品图或手动录入，没有调用入库工具。测试商品已撤销，不留在衣橱中。
 - 2026-12-29 测试样本库：`samples/links.json` 与 `samples/README.md` 入库；从京东公开商品页抓取 30 件服饰（男装/女装/童装/鞋/羽绒服/针织/裤装/睡衣/西装等）的标题、链接与主图，30/30 标题、30/30 主图成功；主图保存在 `samples/images/`（约 2.6 MB，已在 `.gitignore` 忽略、不入库），并已通过 ADB 推送到手机 `/sdcard/Pictures/WardrobeSamples/`（30 张）且调用媒体扫描。已知限制：淘宝/天猫/优衣库等 JS/登录壳页当前无法解析；样本库尚缺 M0-3 的 10 张购物截图。
+- 2026-12-29 链接入库云端验证：推送 b62c8f9 触发 Actions 运行 #9（https://github.com/commonyyx/ClosetManager/actions/runs/52457189717），全部步骤成功，artifact `wardrobe-debug-apk` digest sha256:c69c57ca44f236a9f0890ea83f311ce67ec0c5a4d85c6e9424b0ffd44c6f8f46；提交包含 0.2.4/0.2.5 链接抓取、Debug auto_send 测试入口、Samples 样本库与文档。
 
 ## 9. 开放问题
 

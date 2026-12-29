@@ -81,7 +81,7 @@ API Key 由 Android Keystore 的 AES-GCM 密钥加密，仅密文与 IV 写入�
 
 ## 当前外部状态（2026-12-29）
 
-- GitHub 仓库 `https://github.com/commonyyx/ClosetManager` 已推送 `main`；GitHub Actions 的 `Build Android APK` 运行 #1–#7（含工具名修复 `56c690b`、0.2.2 协议加固 `76bf175`、0.2.3 链接输入引导 `6d2f247` 与文档提交）均成功并上传 `wardrobe-debug-apk` artifact。artifact 下载需登录 GitHub（匿名 API 返回 401）。
+- GitHub 仓库 `https://github.com/commonyyx/ClosetManager` 已推送 `main`；GitHub Actions 的 `Build Android APK` 运行 #1–#9（含工具名修复 `56c690b`、0.2.2 协议加固 `76bf175`、0.2.3 链接输入引导 `6d2f247`、0.2.5 链接入库与样本库 `b62c8f9` 及文档提交）均成功并上传 `wardrobe-debug-apk` artifact。artifact 下载需登录 GitHub（匿名 API 返回 401）。
 - 用户已在 Redmi K70（HyperOS 4.0 / Android 17）配置腾讯 TokenHub 自定义 OpenAI 兼容接口（`hy4-flash`）；确认 0.2.3 图片识别可用。0.2.5 通过 ADB 安装在真机实测：京东链接抓取主图后由真实模型自动入库“黑色立领轻薄羽绒服”，并在 App 内撤销成功；淘宝短链无法读取商品信息时正确降级提示保存商品图或手动录入，没有误入库。0.2.1 的工具名规范化、0.2.2 的思考内容回传、0.2.3 的提示引导均已包含在 0.2.5 中。
 - 真实模型批量准确率验收仍需 M0-3 的 10 张购物截图，并对 `samples/` 的 30 件样本逐项记录识别字段与自动入库结果；Key 只在 App 内输入，不进入仓库或聊天。
 - 固定调试签名 Secrets 尚未配置。CI 每次默认用 runner 临时 debug 签名，不能与本机调试签名的包互相覆盖；`artifacts/wardrobe-debug-0.2.5.apk` 沿用本机调试签名（与旧本地包证书一致），可直接覆盖此前本机签名的安装包；若手机上是其他签名（如直接装 CI artifact），需先卸载或统一用同一签名源。
