@@ -40,13 +40,16 @@ import java.util.Base64
  * arguments the configured model produces for the same tool schema used by the real app.
  * Launch with:
  *   adb shell am start -n com.familywardrobe.app/.DebugEvalActivity --ei limit 2
- * Results: files/eval-results.json and files/eval-progress.log (pull with run-as).
+ *   adb shell am start -n com.familywardrobe.app/.DebugEvalActivity --es mode screenshots
+ * Results: files/eval-results-{links,screenshots}.json and files/eval-progress-{links,screenshots}.log
+ * (pull with run-as).
  */
 class DebugEvalActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prettyJson = Json { prettyPrint = true }
-    private val progressFile by lazy { File(filesDir, "eval-progress.log") }
-    private val resultFile by lazy { File(filesDir, "eval-results.json") }
+    private var mode = "links"
+    private val progressFile: File get() = File(filesDir, "eval-progress-$mode.log")
+    private val resultFile: File get() = File(filesDir, "eval-results-$mode.json")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,6 +59,7 @@ class DebugEvalActivity : Activity() {
             textSize = 20f
             setPadding(48, 180, 48, 48)
         })
+        mode = if (intent.getStringExtra("mode") == "screenshots") "screenshots" else "links"
         val limit = intent.getIntExtra("limit", 0)
         scope.launch {
             try {
@@ -90,8 +94,9 @@ class DebugEvalActivity : Activity() {
             log("STOP wardrobe_ingest tool missing")
             return@coroutineScope
         }
+        val manifestName = if (mode == "screenshots") "screenshot-samples.json" else "links.json"
         val manifest = prettyJson.parseToJsonElement(
-            assets.open("links.json").bufferedReader().use { it.readText() }
+            assets.open(manifestName).bufferedReader().use { it.readText() }
         ).jsonObject
         val allItems = manifest["items"]!!.jsonArray.map { it.jsonObject }
         val items = if (limit > 0) allItems.take(limit) else allItems
@@ -105,15 +110,21 @@ class DebugEvalActivity : Activity() {
             val expectedCategory = item.stringOrEmpty("category")
             val expectedTitle = item.stringOrEmpty("title")
             val itemStarted = System.currentTimeMillis()
-            log("ITEM $index start ${item.stringOrEmpty("itemId")} $expectedCategory")
+            log("ITEM $index start ${item.stringOrEmpty("itemId")} $expectedCategory mode=$mode")
             var previewError: String? = null
-            val preview = try {
-                container.linkPreviewFetcher.fetch(url)
-            } catch (e: Exception) {
-                previewError = e.message ?: e.javaClass.simpleName
-                null
+            var preview: com.familywardrobe.app.data.link.LinkPreview? = null
+            if (mode != "screenshots") {
+                try {
+                    preview = container.linkPreviewFetcher.fetch(url)
+                } catch (e: Exception) {
+                    previewError = e.message ?: e.javaClass.simpleName
+                }
             }
-            val imageUrl = preview?.imageUrl ?: item["imageUrl"]?.jsonPrimitive?.contentOrNull
+            val imageUrl = if (mode == "screenshots") {
+                item["image"]?.jsonPrimitive?.contentOrNull
+            } else {
+                preview?.imageUrl ?: item["imageUrl"]?.jsonPrimitive?.contentOrNull
+            }
             var uploadRelative: String? = null
             var modelArgs: JsonObject? = null
             var rawText: String? = null
@@ -122,7 +133,11 @@ class DebugEvalActivity : Activity() {
                 if (imageUrl.isNullOrBlank()) {
                     error = error ?: preview?.error ?: "no product image"
                 } else {
-                    val bytes = container.linkPreviewFetcher.downloadImage(imageUrl)
+                    val bytes = if (mode == "screenshots") {
+                        runCatching { assets.open(imageUrl).use { it.readBytes() } }.getOrNull()
+                    } else {
+                        container.linkPreviewFetcher.downloadImage(imageUrl)
+                    }
                     if (bytes == null || bytes.isEmpty()) {
                         error = "image download failed"
                     } else {
@@ -178,8 +193,8 @@ class DebugEvalActivity : Activity() {
                 put("expectedCategory", JsonPrimitive(expectedCategory))
                 put("expectedTitle", JsonPrimitive(expectedTitle))
                 put("url", JsonPrimitive(url))
-                put("fetchTitle", preview?.title.jsonOrNull())
-                put("fetchError", preview?.error.jsonOrNull())
+                put("fetchTitle", (if (mode == "screenshots") item["title"]?.jsonPrimitive?.contentOrNull else preview?.title).jsonOrNull())
+                put("fetchError", (if (mode == "screenshots") null else preview?.error).jsonOrNull())
                 put("imageUrl", imageUrl.jsonOrNull())
                 put("modelToolCalled", JsonPrimitive(modelArgs != null))
                 put("arguments", modelArgs?.toString().jsonOrNull())

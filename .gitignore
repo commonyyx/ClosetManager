@@ -21,6 +21,7 @@ secrets/
 .tools/
 artifacts/
 samples/images/
+samples/screenshots/
 # User-provided local evidence screenshots are not part of the source repository.
 APP截图/
 
