@@ -4,7 +4,7 @@
 > 本文件放在仓库根目录：DEV_PLAN.md
 > 新想法先写进「想法收件箱」；完成一项就改成 `[x]` 并补日期。
 > 最后更新：2026-12-29
-> 当前阶段：M1 第一轮已实现：本地编译、46 项测试与 Lint 通过，debug APK 已产出；待 GitHub Actions、真实 AI Key 与小米真机验收
+> 当前阶段：M1 第一轮已实现：本地编译、47 项测试与 Lint 通过，debug APK 已产出；待 GitHub Actions、真实 AI Key 与小米真机验收
 
 ## 0. 当前状态
 
@@ -259,6 +259,7 @@
 - 2026-12-29 待外部完成：GitHub 仓库/推送/Actions 实跑（T-019）；真实视觉+工具调用 Key 与衣物/截图样本（T-025、M0-3）；小米 HyperOS 真机安装与交互走查（T-018）；稳定调试签名 Secrets；T-025 完整评测后校准自动入库阈值。
 - 2026-12-29 补齐桌面图标；当轮本地验证为 39/39 测试通过、LintDebug 0 error/21 warning、debug APK 构建成功。
 - 2026-12-29 补齐实现缺口：技能清单增加 `dataScopes` 声明；新增 `weather.set_city` 使对话可设置内置天气城市并接入系统提示；Lint 禁用联网的依赖版本新鲜度检查（正确性/安全检查仍开启）；新增 SkillRegistryTest、WeatherRepositoryTest，并扩展 Agent 测试覆盖事实记录/撤销与天气城市设置。最终本地复验：46/46 项测试通过，LintDebug 0 error/10 warning，assembleDebug 成功，APK 28,496,459 bytes。
+- 2026-12-29 增加 Robolectric 主 Activity 启动冒烟测试：真实 Application/AppContainer、Room 文件库、DataStore、MainViewModel 与首帧 Compose 成功启动；全量测试增至 47/47（0 失败），LintDebug 0 error/10 warning，assembleDebug 成功（APK 未变）。无虚拟化环境无法运行 Android 模拟器，仍待小米真机走查。
 
 ## 9. 开放问题
 
@@ -275,3 +276,4 @@
 - 2026-12-29 首轮实现落地并记录本地验证结果；未完成的云端、真实模型和真机项保留为部分完成/未完成，不提前标完成。
 - 2026-12-29 补齐桌面图标；当轮本地验证为 39/39 测试通过、LintDebug 0 error/21 warning、debug APK 构建成功。
 - 2026-12-29 补齐技能数据范围声明、对话中设置天气城市（仅内置城市）、Lint 联网版本检查配置，并新增相应自动测试。
+- 2026-12-29 增加主 Activity 启动冒烟测试并复验 47 项测试。
