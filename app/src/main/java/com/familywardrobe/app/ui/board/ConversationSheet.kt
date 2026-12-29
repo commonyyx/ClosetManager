@@ -181,8 +181,7 @@ fun ConversationSheet(
                     viewModel.closeConversation()
                     onCamera()
                 },
-                onPickImages = onPickImages,
-                showConversationButton = false
+                onPickImages = onPickImages
             )
         }
     }

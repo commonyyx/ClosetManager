@@ -3,6 +3,7 @@ package com.familywardrobe.app.ui.board
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Send
 import androidx.compose.material.icons.outlined.StopCircle
@@ -34,81 +34,67 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.familywardrobe.app.ui.ComposerState
 import com.familywardrobe.app.ui.MainViewModel
 import com.familywardrobe.app.ui.components.PhotoImage
 
+/**
+ * Bottom composer: one compact row (camera, gallery, text, send). Processing status and pending
+ * attachments only appear when they exist, so the idle dock stays short and the board gets the
+ * vertical space. Conversation history lives in the top bar.
+ */
 @Composable
 fun InputDock(
     composer: ComposerState,
     viewModel: MainViewModel,
     onCamera: () -> Unit,
     onPickImages: () -> Unit,
-    modifier: Modifier = Modifier,
-    showConversationButton: Boolean = true
+    modifier: Modifier = Modifier
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 3.dp,
+        tonalElevation = 2.dp,
         shadowElevation = 8.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp)
+                .padding(horizontal = 12.dp)
+                .padding(top = 8.dp, bottom = 8.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "AI 输入",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 4.dp)
-                )
-                if (composer.busy) {
-                    Spacer(Modifier.width(10.dp))
+            if (composer.busy || composer.importing) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(
-                        composer.progress ?: "正在处理…",
+                        if (composer.busy) composer.progress ?: "AI 正在处理…" else "正在处理图片…",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    TextButton(onClick = viewModel::cancelAi) { Text("取消") }
-                } else if (composer.importing) {
-                    Spacer(Modifier.width(10.dp))
-                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "正在处理图片…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                } else {
-                    Spacer(Modifier.weight(1f))
-                    if (showConversationButton) {
+                    if (composer.busy) {
                         TextButton(
-                            onClick = viewModel::openConversation,
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Icon(Icons.Outlined.Forum, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("最近对话")
-                        }
+                            onClick = viewModel::cancelAi,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                        ) { Text("取消") }
                     }
                 }
-            }
-            if (composer.busy) {
-                LinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
-                )
+                if (composer.busy) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
+                }
             }
             if (composer.attachments.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
@@ -120,7 +106,7 @@ fun InputDock(
                         Box {
                             PhotoImage(
                                 path = attachment.path,
-                                modifier = Modifier.size(64.dp),
+                                modifier = Modifier.size(60.dp),
                                 corner = 14.dp
                             )
                             Surface(
@@ -160,10 +146,16 @@ fun InputDock(
                 OutlinedTextField(
                     value = composer.text,
                     onValueChange = viewModel::updateComposerText,
-                    placeholder = { Text(if (composer.busy) "AI 正在处理，请稍候…" else "丢张图、说一句，或者问衣橱…") },
+                    placeholder = {
+                        Text(
+                            if (composer.busy) "AI 正在处理，请稍候…" else "问衣橱，或记录一件衣服…",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
                     enabled = !composer.busy,
                     maxLines = 3,
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(24.dp),
                     textStyle = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.weight(1f)
                 )
