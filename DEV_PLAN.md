@@ -162,7 +162,7 @@
   - 状态：已实现并通过本地编译与 Room/Robolectric 测试；schema JSON 已导出（2026-12-29）；首版 v1 无迁移
   - 验收：Member/Item/ItemPhoto/Outfit/OutfitItem/WearLog/WearLogItem/Capture/ChatMessage/ToolInvocation/MemberFact 表结构；含 memberId；v1 可建库；导出 schema；状态/枚举冻结
 - [x] T-019 GitHub Actions 云端构建
-  - 状态：已推送 `main`，Actions 运行 #1（17bd285）、#2（266a59e，文档提交）、#3（56c690b，工具名修复）、#4（c03386d，文档提交）、#5（76bf175，0.2.2 协议加固）、#6（0109464，文档提交）、#7（6d2f247，0.2.3 链接输入引导）、#8（f922392，文档提交）、#9（b62c8f9，0.2.5 链接入库与样本库）、#10（a3fb6a8，文档提交）、#11（3888706，文档提交）、#12（ca234c4，0.2.6 评测与 JSON 兜底）、#13（dc5d01b，文档提交）、#14（c897d4f，0.2.7 截图评测与 M0-3）、#15（93a2596，文档提交）与 #16（8fee4a2，0.2.8 安全加固与阈值校准）全部步骤成功，产出 artifact `wardrobe-debug-apk`；已在 Redmi K70 真机安装 ADB 调试包并实测（2026-12-29）；云端 artifact 匿名下载受 GitHub 401 限制，需登录后下载
+  - 状态：已推送 `main`，Actions 运行 #1（17bd285）、#2（266a59e，文档提交）、#3（56c690b，工具名修复）、#4（c03386d，文档提交）、#5（76bf175，0.2.2 协议加固）、#6（0109464，文档提交）、#7（6d2f247，0.2.3 链接输入引导）、#8（f922392，文档提交）、#9（b62c8f9，0.2.5 链接入库与样本库）、#10（a3fb6a8，文档提交）、#11（3888706，文档提交）、#12（ca234c4，0.2.6 评测与 JSON 兜底）、#13（dc5d01b，文档提交）、#14（c897d4f，0.2.7 截图评测与 M0-3）、#15（93a2596，文档提交）、#16（8fee4a2，0.2.8 安全加固与阈值校准）、#17（a64bdf8，文档提交）与 #18（27e09e8，安全回归测试与真机验证记录）全部步骤成功，产出 artifact `wardrobe-debug-apk`；已在 Redmi K70 真机安装 ADB 调试包并实测（2026-12-29）；云端 artifact 匿名下载受 GitHub 401 限制，需登录后下载
   - 验收：push 后自动产出 `app-debug.apk` artifact；小米可安装
 - [~] T-003 成员管理
   - 验收：首次启动用传统表单添加第一位；不预置；增删改归档；关系快捷名；身高/体重/尺码/偏好/避雷可选填写并可在成员详情编辑；成员详情展示来自对话的 MemberFact（带来源、可编辑删除、可撤销）
@@ -284,6 +284,7 @@
 - 2026-12-29 0.2.8 云端验证：推送 8fee4a2 触发 Actions 运行 #16（https://github.com/commonyyx/ClosetManager/actions/runs/52464272571），全部步骤成功，artifact `wardrobe-debug-apk` digest sha256:5504a0a83dbe4a61642ee9bff84a8fffdf973ec511fcbda74c7bcd2c8fb9a244。
 - 2026-12-29 真机只读流程验证（0.2.8）：在 Redmi K70 / HyperOS 4.0 / Android 17 上通过 ADB `ACTION_SEND`（debug_auto_send）发送只读文本。查询“How many clothing items do I have in total?”：`hy4-flash` 调用概览/查询工具并回答当前 1 件衣物、2 位成员、0 件 30 天未穿，返回“全家的衣橱”概览卡与“找到 1 件”衣物卡；查询“What should I wear today?”：调用 `outfit_suggest` 返回给当前成员的今日穿搭卡（杭州 · 体感 9℃ · 阴，推荐黑色连帽加厚羽绒服并说明缺少完整套装的限制），没有写入 WearLog。证据截图 `artifacts/verification/query-test.png`、`artifacts/verification/outfit-test.png`。两次查询只增加对话记录，不修改衣橱数据。
 - 2026-12-29 安全结构回归补强（测试改动，无运行时逻辑变化）：扩展 `securityInstructionsAndUnknownToolCallsAreHandledSafely` 断言用户注入文本只出现在 user 消息、不得合并进 system 提示；扩展链接入库端到端测试断言链接网页标题/描述只进入 user 轮次、不污染 system；新增 `apiKeyIsNotPersistedInMessagesOrToolInvocations` 断言 API Key 不出现在 ChatMessage（含 cards/refs/attachments）与 ToolInvocation 记录中，且仍从 SecretStore 正常读取。本地 65/65 测试通过；APK 仍为 0.2.8（测试与文档改动不改变安装包）。
+- 2026-12-29 0.2.8 测试补强云端验证：推送 27e09e8 触发 Actions 运行 #18（https://github.com/commonyyx/ClosetManager/actions/runs/52465441158），全部步骤成功，artifact `wardrobe-debug-apk` digest sha256:fab0255ea8e835bbef40ed85b25d84835f7a089f2aba51b4fd7fcd461d952d6b。
 
 ## 9. 开放问题
 
