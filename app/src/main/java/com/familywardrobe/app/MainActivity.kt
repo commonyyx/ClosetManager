@@ -53,10 +53,20 @@ class MainActivity : ComponentActivity() {
         val uniqueUris = uris.distinct()
         if (!text.isNullOrBlank() || uniqueUris.isNotEmpty()) {
             viewModel.attachSharedPayload(text, uniqueUris)
+            // Debug builds can be driven by `adb shell am start -a android.intent.action.SEND ... --ez debug_auto_send true`
+            // so USB debugging without MIUI's input-injection permission can still exercise the real AI pipeline.
+            // Normal shares (without this debug-only extra) keep waiting for the user to press send.
+            if (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEBUG_AUTO_SEND, false)) {
+                viewModel.sendDraft()
+            }
         }
         intent.removeExtra(Intent.EXTRA_TEXT)
         intent.removeExtra(Intent.EXTRA_SUBJECT)
         intent.removeExtra(Intent.EXTRA_STREAM)
         intent.clipData = null
+    }
+
+    companion object {
+        private const val EXTRA_DEBUG_AUTO_SEND = "debug_auto_send"
     }
 }

@@ -5,6 +5,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.familywardrobe.app.core.security.InMemorySecretStore
 import com.familywardrobe.app.data.local.AppDatabase
+import com.familywardrobe.app.data.link.LinkPreview
+import com.familywardrobe.app.data.link.LinkPreviewFetcher
 import com.familywardrobe.app.data.photo.PhotoStore
 import com.familywardrobe.app.data.prefs.AppPreferences
 import com.familywardrobe.app.data.repo.ConversationRepository
@@ -43,6 +45,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.Base64
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -206,7 +209,7 @@ class AgentOrchestratorTest {
     }
 
     @Test
-    fun promptTellsTheModelNotToIngestLinkOnlyMessages() = runBlocking {
+    fun promptExplainsLinkImageFlowAndFallback() = runBlocking {
         prefs.setAiConfig(AiProviderConfig(baseUrl = "https://example.test/v1", model = "fake-vision"))
         val fake = FakeLlmClient(
             mutableListOf(
@@ -226,13 +229,113 @@ class AgentOrchestratorTest {
         )
         assertEquals(MessageStatus.COMPLETE, result.assistantMessage.status)
         val system = fake.calls.single().first { it.role == "system" }.text.orEmpty()
-        assertTrue(system.contains("首轮不抓取链接"))
-        assertTrue(system.contains("不要调用 wardrobe_ingest"))
+        assertTrue(system.contains("链接商品图已下载"))
+        assertTrue(system.contains("如果链接没有可用的商品主图，不要调用 wardrobe_ingest"))
         assertTrue(system.contains("手动录入"))
     }
 
+    @Test
+    fun linkProductImageIsFetchedAndIngestedThroughTheExistingToolPipeline() = runBlocking {
+        val member = services.members.createMember(MemberDraft(name = "女儿", avatarColor = "#B45638"))
+        prefs.setAiConfig(AiProviderConfig(baseUrl = "https://example.test/v1", model = "fake-vision"))
+        prefs.setLastSelectedMemberId(member.id)
+        val png = Base64.getDecoder().decode(OpenAiCompatibleClient.PROBE_PNG_BASE64)
+        val fetcher = FakeLinkFetcher(
+            LinkPreview(
+                url = "https://shop.example.test/item/1",
+                title = "米白色针织开衫",
+                description = "秋冬季女款针织开衫",
+                price = "199",
+                siteName = "示例商城",
+                imageUrl = "https://shop.example.test/img.png"
+            ),
+            png
+        )
+        var round = 0
+        val fake = FakeLlmClient(mutableListOf()) { messages ->
+            round += 1
+            if (round == 1) {
+                val userText = messages.last().text.orEmpty()
+                val attachmentId = Regex("""attachmentId=(link-[0-9a-f]+)""")
+                    .find(userText)?.groupValues?.get(1)
+                    ?: error("link attachment id missing from prompt: $userText")
+                LlmResponse(
+                    text = null,
+                    toolCalls = listOf(
+                        LlmToolCall(
+                            "call_link",
+                            "wardrobe_ingest",
+                            """{"attachmentId":"$attachmentId","name":"米白色针织开衫","memberId":"${member.id}","category":"TOP","colors":["米白"],"seasons":["WINTER"],"warmth":3,"confidence":0.95}"""
+                        )
+                    )
+                )
+            } else {
+                LlmResponse("已经从链接读取商品信息并入库。", emptyList())
+            }
+        }
+        val registry = SkillRegistry(listOf(WardrobeSkill(), FamilySkill(), OutfitSkill()))
+        val agent = AgentOrchestrator(
+            services = services,
+            registry = registry,
+            runtime = ToolRuntime(registry, services),
+            llm = fake,
+            linkFetcher = fetcher
+        )
+
+        val result = agent.sendMessage("帮我入库这个商品 https://shop.example.test/item/1", emptyList())
+
+        assertEquals(MessageStatus.COMPLETE, result.assistantMessage.status)
+        assertEquals(listOf("https://shop.example.test/item/1"), fetcher.fetchedUrls)
+        assertEquals(listOf("https://shop.example.test/img.png"), fetcher.downloadedUrls)
+        val user = services.conversation.messages.first().first { it.role == MessageRole.USER }
+        val attachments = ConversationRepository.decodeAttachments(user.attachmentsJson)
+        assertEquals(1, attachments.size)
+        val linkImage = attachments.single()
+        assertTrue(linkImage.id.startsWith("link-"))
+        assertEquals(AgentOrchestrator.LINK_IMAGE_KIND, linkImage.kind)
+        assertTrue(File(context.filesDir, linkImage.path).isFile)
+
+        val promptToModel = fake.calls[1].last { it.role == "user" }
+        assertEquals("user", promptToModel.role)
+        assertEquals(1, promptToModel.images.size)
+        val modelText = promptToModel.text.orEmpty()
+        assertTrue(modelText.contains("米白色针织开衫"))
+        assertTrue(modelText.contains("链接商品图已下载"))
+        assertTrue(modelText.contains("[图片附件] attachmentId=${linkImage.id}"))
+
+        val saved = db.itemDao().observeInWardrobe().first()
+        assertEquals(1, saved.size)
+        assertEquals("米白色针织开衫", saved.single().name)
+        assertEquals(member.id, saved.single().memberId)
+        assertEquals("TOP", saved.single().category)
+        val photo = db.itemPhotoDao().getByItem(saved.single().id).single()
+        assertTrue(File(context.filesDir, photo.localPath).isFile)
+        val invocation = db.toolInvocationDao().observeAll().first().single()
+        assertEquals("wardrobe_ingest", invocation.toolName)
+        assertEquals(ToolStatus.OK, invocation.status)
+    }
+
+    private class FakeLinkFetcher(
+        private val preview: LinkPreview,
+        private val imageBytes: ByteArray?
+    ) : LinkPreviewFetcher {
+        val fetchedUrls = mutableListOf<String>()
+        val downloadedUrls = mutableListOf<String>()
+
+        override suspend fun fetch(url: String): LinkPreview {
+            fetchedUrls += url
+            return preview.copy(url = url)
+        }
+
+        override suspend fun downloadImage(imageUrl: String): ByteArray? {
+            downloadedUrls += imageUrl
+            return imageBytes
+        }
+    }
+
     private class FakeLlmClient(
-        private val responses: MutableList<LlmResponse>
+        private val responses: MutableList<LlmResponse>,
+        private val responder: ((List<LlmMessage>) -> LlmResponse?)? = null
     ) : LlmClient {
         val calls = mutableListOf<List<LlmMessage>>()
         val toolSpecsSeen = mutableListOf<List<com.familywardrobe.app.skills.ToolSpec>>()
@@ -249,6 +352,7 @@ class AgentOrchestratorTest {
         ): LlmResponse {
             calls += messages.toList()
             toolSpecsSeen += tools.toList()
+            responder?.invoke(messages)?.let { return it }
             check(responses.isNotEmpty()) { "unexpected extra model call" }
             return responses.removeAt(0)
         }

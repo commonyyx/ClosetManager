@@ -37,6 +37,38 @@ class PhotoStore(private val context: Context) {
         }.getOrNull()
     }
 
+    /** Saves a product image fetched from a user-provided link, applying the same size/JPEG limits as pasted images. */
+    suspend fun importBytesToUploads(bytes: ByteArray): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            if (bytes.isEmpty()) return@runCatching null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+            var sample = 1
+            while (max(bounds.outWidth, bounds.outHeight) / sample > MAX_EDGE * 2) sample *= 2
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return@runCatching null
+            val longest = max(decoded.width, decoded.height)
+            val bitmap = if (longest <= MAX_EDGE) decoded else {
+                val scale = MAX_EDGE.toFloat() / longest
+                val scaled = Bitmap.createScaledBitmap(
+                    decoded,
+                    (decoded.width * scale).toInt().coerceAtLeast(1),
+                    (decoded.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+                if (scaled !== decoded) decoded.recycle()
+                scaled
+            }
+            val relative = "uploads/${UUID.randomUUID()}.jpg"
+            saveJpeg(bitmap, absolutePath(relative))
+            relative
+        }.getOrNull()
+    }
+
     suspend fun copyToItemPhotos(uploadRelative: String): String? = withContext(Dispatchers.IO) {
         runCatching {
             val source = absolutePath(uploadRelative)

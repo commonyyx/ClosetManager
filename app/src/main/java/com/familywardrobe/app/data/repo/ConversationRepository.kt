@@ -76,6 +76,8 @@ class ConversationRepository(private val db: AppDatabase) {
         fun decodeAttachments(json: String?): List<MessageAttachment> =
             json?.let { runCatching { AppJson.decodeFromString<List<MessageAttachment>>(it) }.getOrNull() } ?: emptyList()
 
+        fun encodeAttachments(attachments: List<MessageAttachment>): String = AppJson.encodeToString(attachments)
+
         fun decodeRefs(json: String?): EntityRefs = decodeJsonOrNull(json) ?: EntityRefs()
 
         fun encodeRefs(refs: EntityRefs): String = AppJson.encodeToString(refs)

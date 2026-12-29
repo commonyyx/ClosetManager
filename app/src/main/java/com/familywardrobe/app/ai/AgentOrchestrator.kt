@@ -2,6 +2,9 @@ package com.familywardrobe.app.ai
 
 import com.familywardrobe.app.data.prefs.AppPrefs
 import com.familywardrobe.app.data.repo.ConversationRepository
+import com.familywardrobe.app.data.link.LinkPreview
+import com.familywardrobe.app.data.link.LinkPreviewFetcher
+import com.familywardrobe.app.data.link.LinkUrlSupport
 import com.familywardrobe.app.domain.model.CardSpec
 import com.familywardrobe.app.domain.model.EntityRefs
 import com.familywardrobe.app.domain.model.MessageAttachment
@@ -19,13 +22,15 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Base64
 import java.util.Locale
+import java.security.MessageDigest
 
 class AgentOrchestrator(
     private val services: AppServices,
     private val registry: SkillRegistry,
     private val runtime: ToolRuntime,
     private val llm: LlmClient,
-    private val clock: () -> Long = { System.currentTimeMillis() }
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val linkFetcher: LinkPreviewFetcher? = null
 ) {
     suspend fun sendMessage(
         text: String,
@@ -51,12 +56,13 @@ class AgentOrchestrator(
     }
 
     private suspend fun process(
-        userMessage: com.familywardrobe.app.data.local.ChatMessageEntity,
+        initialUserMessage: com.familywardrobe.app.data.local.ChatMessageEntity,
         onProgress: suspend (String) -> Unit
     ): ChatMessageEntityResult {
+        var userMessage = initialUserMessage
         val allCards = mutableListOf<CardSpec>()
         var refs = EntityRefs()
-        val attachments = ConversationRepository.decodeAttachments(userMessage.attachmentsJson)
+        var attachments = ConversationRepository.decodeAttachments(userMessage.attachmentsJson)
         try {
             val apiKey = services.secrets.loadApiKey()
                 ?: throw AiException("还没有配置 AI。请先到设置里填写 API Key。", "NO_API_KEY")
@@ -64,7 +70,13 @@ class AgentOrchestrator(
             val config = prefs.aiConfig
             val disabled = prefs.disabledSkillIds
             val specs = registry.activeToolSpecs(disabled)
-            val messages = buildMessages(userMessage, attachments, prefs, disabled)
+            val links = prepareLinkContext(userMessage, attachments, onProgress)
+            if (links.newAttachments.isNotEmpty()) {
+                attachments = attachments + links.newAttachments
+                userMessage = userMessage.copy(attachmentsJson = ConversationRepository.encodeAttachments(attachments))
+                runCatching { services.conversation.updateMessage(userMessage) }
+            }
+            val messages = buildMessages(userMessage, attachments, prefs, disabled, links.context)
             var round = 0
             var finalText: String? = null
             var fallback = false
@@ -181,11 +193,89 @@ class AgentOrchestrator(
 
     private fun buildJsonRefs(refs: EntityRefs): String = ConversationRepository.encodeRefs(refs)
 
+    private data class PreparedLinks(
+        val newAttachments: List<MessageAttachment>,
+        val context: String
+    )
+
+    /**
+     * Fetches user-provided shopping links before the model sees the turn. A downloaded product image is
+     * persisted as a normal current-message attachment so the existing ingest tool (and its idempotency
+     * and undo behavior) works without a second image path. Failures stay as prompt context only.
+     */
+    private suspend fun prepareLinkContext(
+        userMessage: com.familywardrobe.app.data.local.ChatMessageEntity,
+        existing: List<MessageAttachment>,
+        onProgress: suspend (String) -> Unit
+    ): PreparedLinks {
+        val fetcher = linkFetcher ?: return PreparedLinks(emptyList(), "")
+        val urls = LinkUrlSupport.extractUrls(userMessage.text)
+        if (urls.isEmpty()) return PreparedLinks(emptyList(), "")
+        onProgress("正在读取购物链接…")
+        val shareTitle = if (urls.size == 1) LinkUrlSupport.extractShareTitle(userMessage.text) else null
+        val newAttachments = mutableListOf<MessageAttachment>()
+        val lines = mutableListOf<String>()
+        for ((index, url) in urls.take(MAX_LINK_PREVIEWS).withIndex()) {
+            val preview = runCatching { fetcher.fetch(url) }.getOrElse { error ->
+                LinkPreview(url = url, error = error.message ?: "读取链接失败")
+            }
+            val attachmentId = linkAttachmentId(userMessage.id, url)
+            lines += buildString {
+                append("[购物链接 ").append(index + 1).append("] URL: ").append(url)
+                preview.finalUrl?.takeIf { it.isNotBlank() && it != url }?.let { append("\n最终地址: ").append(it) }
+                preview.siteName?.takeIf { it.isNotBlank() }?.let { append("\n站点: ").append(it) }
+                val hasFetchedTitle = !preview.title.isNullOrBlank()
+                val displayTitle = preview.title?.takeIf { it.isNotBlank() } ?: shareTitle
+                displayTitle?.let {
+                    append("\n").append(if (hasFetchedTitle) "标题" else "分享文字中的标题").append(": ").append(it)
+                }
+                preview.price?.takeIf { it.isNotBlank() }?.let { append("\n价格: ").append(it) }
+                preview.description?.takeIf { it.isNotBlank() }?.let { append("\n描述: ").append(it) }
+                preview.error?.let { append("\n读取问题: ").append(it) }
+            }
+            val existingImage = existing.firstOrNull { it.id == attachmentId }
+            if (existingImage != null) {
+                lines += "[链接商品图已存在] attachmentId=$attachmentId（kind=${existingImage.kind}）。如果用户想入库，请使用这个 attachmentId 调用 wardrobe_ingest，不要编造其他附件 id。"
+                continue
+            }
+            val imageUrl = preview.imageUrl
+            if (imageUrl.isNullOrBlank()) {
+                lines += "[该链接没有可用商品主图] 不要用这个链接调用 wardrobe_ingest，也不要假装识别成功。"
+                continue
+            }
+            onProgress("正在获取商品主图…")
+            val bytes = runCatching { fetcher.downloadImage(imageUrl) }.getOrNull()
+            val path = bytes?.takeIf { it.isNotEmpty() }?.let { services.photos.importBytesToUploads(it) }
+            if (path == null) {
+                lines += "[链接商品图不可用] 图片下载或解码失败；不要调用 wardrobe_ingest，也不要假装识别成功。"
+            } else {
+                newAttachments += MessageAttachment(
+                    id = attachmentId,
+                    path = path,
+                    mimeType = "image/jpeg",
+                    kind = LINK_IMAGE_KIND
+                )
+                lines += "[链接商品图已下载] attachmentId=$attachmentId（kind=$LINK_IMAGE_KIND）。如果用户想入库，请把这个附件当作当前消息的图片，调用 wardrobe_ingest 并使用这个 attachmentId；不要编造其他附件 id。"
+            }
+        }
+        if (urls.size > MAX_LINK_PREVIEWS) {
+            lines += "[还有 ${urls.size - MAX_LINK_PREVIEWS} 个链接未读取] 请告诉用户一次最多处理 $MAX_LINK_PREVIEWS 个链接。"
+        }
+        return PreparedLinks(newAttachments, lines.joinToString("\n"))
+    }
+
+    private fun linkAttachmentId(userMessageId: String, url: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest("$userMessageId|$url".toByteArray())
+        val suffix = digest.take(6).joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+        return "link-$suffix"
+    }
+
     private suspend fun buildMessages(
         userMessage: com.familywardrobe.app.data.local.ChatMessageEntity,
         attachments: List<MessageAttachment>,
         prefs: AppPrefs,
-        disabled: Set<String>
+        disabled: Set<String>,
+        linkContext: String = ""
     ): MutableList<LlmMessage> {
         val messages = mutableListOf<LlmMessage>()
         messages += LlmMessage(role = "system", text = systemPrompt(prefs, disabled))
@@ -232,6 +322,7 @@ class AgentOrchestrator(
         }
         val finalText = listOfNotNull(
             userMessage.text.takeIf { it.isNotBlank() },
+            linkContext.takeIf { it.isNotBlank() },
             attachmentText.takeIf { it.isNotBlank() }
         ).joinToString("\n").ifBlank { "用户发送了图片，请按规则判断意图。" }
         messages += LlmMessage(role = "user", text = finalText, images = images)
@@ -260,7 +351,7 @@ class AgentOrchestrator(
 
 必须遵守：
 1. 只能通过工具读取或改动数据。不要编造衣物、成员、数量、id、位置或推荐；需要事实先调用工具。
-2. 用户当前消息带有图片时，先判断意图。新衣物/购物截图/想入库：逐张调用 wardrobe_ingest，attachmentId 只能用当前消息给出的 id。一张图只处理一件主单品。只是查询或讨论旧衣服时，不要调用入库。如果用户只发了购物链接或文字、没有图片：首轮不抓取链接，不要调用 wardrobe_ingest，也不要假装识别成功；请告诉用户把商品图保存后在这里发图，或先用手动录入。
+2. 用户当前消息带有图片时，先判断意图。新衣物/购物截图/想入库：逐张调用 wardrobe_ingest，attachmentId 只能用当前消息给出的 id。一张图只处理一件主单品。只是查询或讨论旧衣服时，不要调用入库。购物链接会由 App 先尝试读取商品标题和主图：如果下方出现了“链接商品图已下载”或“链接商品图已存在”及 attachmentId，就把它当作当前消息的图片附件，按新衣物流程调用 wardrobe_ingest；如果链接没有可用的商品主图，不要调用 wardrobe_ingest，也不要假装识别成功，请说明链接未能读取到足够信息，建议保存商品图后再发或使用手动录入。
 3. 自动入库由工具判断。工具返回 needs_confirm 时，只问工具给出的最关键问题，并记住 captureId；用户回答后再调用 wardrobe_confirm_capture，缺少名称或归属就继续只问一个问题。没有用户回答前不要强行入库。
 4. 当前视角是“全家”时，不要猜新衣服的归属；归属不明确就把 memberId 留空，让工具进入待确认。具体成员视角可省略 memberId。用户明确说了给谁买就传入对应 memberId。
 5. “今天穿什么/换一套”调用 outfit_suggest；只有用户明确说已经穿了/就这套，才调用 wear_accept。只是推荐不能写穿着。用户说换一套或太热/太冷/不合适，用 wear_feedback；需要新方案时再调用 outfit_suggest，并用 excludeItemIds 排除当前这套。
@@ -307,6 +398,8 @@ class AgentOrchestrator(
 
     companion object {
         const val MAX_PROVIDER_CALLS = 6
+        const val MAX_LINK_PREVIEWS = 3
+        const val LINK_IMAGE_KIND = "LINK_IMAGE"
     }
 }
 

@@ -20,6 +20,9 @@ secrets/
 # Local tooling
 .tools/
 artifacts/
+samples/images/
+# User-provided local evidence screenshots are not part of the source repository.
+APP截图/
 
 # OS
 .DS_Store
