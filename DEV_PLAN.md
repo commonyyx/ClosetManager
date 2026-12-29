@@ -272,13 +272,14 @@
 - 2026-12-29 真机实测（Redmi K70 / HyperOS 4.0 / Android 17，ADB 设备 `78e2b4f7`）：用户确认 0.2.3 图片识别可用；通过 ADB 安装 0.2.5 后，用 `ACTION_SEND` 分享京东链接 `https://item.jd.com/10080539602940.html`（文字“please ingest this product …”）触发真实链路：输入消息出现商品主图缩略图；`hy4-flash` 调用 `wardrobe_ingest` 自动入库“黑色立领轻薄羽绒服”（成员张振宇，鸭鸭，159 元）；在 App 内点击撤销后卡片显示“已撤销”。随后用淘宝短链 `https://e.tb.cn/h.jAPRhM63Sby7FBR?tk=AE1g6ICM4bvMF937` 测试：抓取不到标题/描述/主图，模型正确回答无法直接识别入库并引导保存商品图或手动录入，没有调用入库工具。测试商品已撤销，不留在衣橱中。
 - 2026-12-29 测试样本库：`samples/links.json` 与 `samples/README.md` 入库；从京东公开商品页抓取 30 件服饰（男装/女装/童装/鞋/羽绒服/针织/裤装/睡衣/西装等）的标题、链接与主图，30/30 标题、30/30 主图成功；主图保存在 `samples/images/`（约 2.6 MB，已在 `.gitignore` 忽略、不入库），并已通过 ADB 推送到手机 `/sdcard/Pictures/WardrobeSamples/`（30 张）且调用媒体扫描。已知限制：淘宝/天猫/优衣库等 JS/登录壳页当前无法解析；样本库尚缺 M0-3 的 10 张购物截图。
 - 2026-12-29 链接入库云端验证：推送 b62c8f9 触发 Actions 运行 #9（https://github.com/commonyyx/ClosetManager/actions/runs/52457189717），全部步骤成功，artifact `wardrobe-debug-apk` digest sha256:c69c57ca44f236a9f0890ea83f311ce67ec0c5a4d85c6e9424b0ffd44c6f8f46；提交包含 0.2.4/0.2.5 链接抓取、Debug auto_send 测试入口、Samples 样本库与文档。
+- 2026-12-29 淘宝链接可行性与样本相册复核：用无头 Edge（全新 profile）加载淘宝商品直链 `https://item.taobao.com/item.htm?id=754151871939` 与分享短链 `https://e.tb.cn/h.jAPRhM63Sby7FBR?tk=AE1g6ICM4bvMF937`，20 秒后页面标题均为“登录”，正文为登录/验证界面，未出现商品标题或主图；结论：简单 WebView 渲染无法免登录读取，若需支持淘宝/天猫需要登录态或授权数据源，首轮暂不实现。真机相册选择器已验证能看到推送到 `/sdcard/Pictures/WardrobeSamples/` 的 30 张样本图；ADB 直接用 `content://` 分享图片因 shell 未授予 URI 读取权限未附加图片（正常相册选择器会自动授权，不视为应用缺陷）。淘宝直链/短链仍保持“提示保存商品图或手动录入”的降级。
 
 ## 9. 开放问题
 
 - 已定：成员不预置，首次启动用传统表单添加第一位；可选身高、体重、尺码、偏好、避雷；“全家”可记忆且初始默认全家；P0 包含自然语言查询；去背景不进首轮；首轮不做语音/多件套装识别；实际 GitHub 仓库 `commonyyx/ClosetManager` 为用户创建的公开库（GitHub 上公开可见），API Key 仍只在 App 内输入。购物链接抓取原不在首轮范围，2026-12-29 按用户要求新增（0.2.4/0.2.5）：应用内抓取公开 HTTPS 商品页的标题/描述/主图并复用现有 AI 入库；淘宝/天猫/优衣库等 JS/登录壳页当前不支持。
-- 待用户提供：M0-3 的 10 张购物截图（30 件衣服样本已由 `samples/` 提供）；如需完整淘宝/天猫链接支持，请确认是否接受 WebView 渲染或授权数据源方案；固定调试签名 Secrets。（真实模型与 Key 已由用户在 App 内配置，Key 不进入仓库或聊天。）
+- 待用户提供：M0-3 的 10 张购物截图（30 件衣服样本已由 `samples/` 提供）；如确需淘宝/天猫链接入库，需要用户登录态或授权数据源（已实测无头浏览器免登录不可行，简单 WebView 不足以解决）；固定调试签名 Secrets。（真实模型与 Key 已由用户在 App 内配置，Key 不进入仓库或聊天。）
 - 待真机/真实模型验证：0.2.5 下 `hy4-flash` 的批量识别准确率与自动入库阈值；M0-3 的 30 件 + 10 张截图表；待确认、查询、事实、天气城市等其余真实流程；CameraX/相册/分享/天气/通知/备份等真机走查；成员事实的结构化程度是否够用于后续个性化。京东链接自动入库/撤销已在真机验证。
-- 已知未做/偏差：天气城市已支持“天气与城市”页面和对话中 `weather_set_city`（仅内置中国城市）；技能清单已声明 `dataScopes`，但只作为契约披露，未做运行时沙箱隔离；T-025 的真实模型批量准确率评测尚未完成；链接抓取仅支持公开 HTTPS 静态页面，淘宝/天猫/优衣库等 JS/登录壳页无法解析且不会绕过登录；Lint 仍有 11 条 warning（UseKtx 5、ModifierParameter 2、单色图标层 2、DataExtractionRules 1、ObsoleteSdkInt 1），无 error。
+- 已知未做/偏差：天气城市已支持“天气与城市”页面和对话中 `weather_set_city`（仅内置中国城市）；技能清单已声明 `dataScopes`，但只作为契约披露，未做运行时沙箱隔离；T-025 的真实模型批量准确率评测尚未完成；链接抓取仅支持公开 HTTPS 静态页面，淘宝/天猫/优衣库等 JS/登录壳页无法解析且不会绕过登录（无头浏览器实测淘宝直链/短链均落登录页，简单 WebView 不足以免登录解决）；Lint 仍有 11 条 warning（UseKtx 5、ModifierParameter 2、单色图标层 2、DataExtractionRules 1、ObsoleteSdkInt 1），无 error。
 
 ## 10. 变更记录
 
