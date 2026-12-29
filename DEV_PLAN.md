@@ -162,7 +162,7 @@
   - 状态：已实现并通过本地编译与 Room/Robolectric 测试；schema JSON 已导出（2026-12-29）；首版 v1 无迁移
   - 验收：Member/Item/ItemPhoto/Outfit/OutfitItem/WearLog/WearLogItem/Capture/ChatMessage/ToolInvocation/MemberFact 表结构；含 memberId；v1 可建库；导出 schema；状态/枚举冻结
 - [x] T-019 GitHub Actions 云端构建
-  - 状态：已推送 `main`，Actions 运行 #1（17bd285）、#2（266a59e，文档提交）、#3（56c690b，工具名修复）、#4（c03386d，文档提交）、#5（76bf175，0.2.2 协议加固）、#6（0109464，文档提交）、#7（6d2f247，0.2.3 链接输入引导）、#8（f922392，文档提交）与 #9（b62c8f9，0.2.5 链接入库与样本库）全部步骤成功，产出 artifact `wardrobe-debug-apk`；已在 Redmi K70 真机安装 ADB 调试包并实测（2026-12-29）；云端 artifact 匿名下载受 GitHub 401 限制，需登录后下载
+  - 状态：已推送 `main`，Actions 运行 #1（17bd285）、#2（266a59e，文档提交）、#3（56c690b，工具名修复）、#4（c03386d，文档提交）、#5（76bf175，0.2.2 协议加固）、#6（0109464，文档提交）、#7（6d2f247，0.2.3 链接输入引导）、#8（f922392，文档提交）、#9（b62c8f9，0.2.5 链接入库与样本库）、#10（a3fb6a8，文档提交）、#11（3888706，文档提交）与 #12（ca234c4，0.2.6 评测与 JSON 兜底）全部步骤成功，产出 artifact `wardrobe-debug-apk`；已在 Redmi K70 真机安装 ADB 调试包并实测（2026-12-29）；云端 artifact 匿名下载受 GitHub 401 限制，需登录后下载
   - 验收：push 后自动产出 `app-debug.apk` artifact；小米可安装
 - [~] T-003 成员管理
   - 验收：首次启动用传统表单添加第一位；不预置；增删改归档；关系快捷名；身高/体重/尺码/偏好/避雷可选填写并可在成员详情编辑；成员详情展示来自对话的 MemberFact（带来源、可编辑删除、可撤销）
@@ -275,6 +275,7 @@
 - 2026-12-29 淘宝链接可行性与样本相册复核：用无头 Edge（全新 profile）加载淘宝商品直链 `https://item.taobao.com/item.htm?id=754151871939` 与分享短链 `https://e.tb.cn/h.jAPRhM63Sby7FBR?tk=AE1g6ICM4bvMF937`，20 秒后页面标题均为“登录”，正文为登录/验证界面，未出现商品标题或主图；结论：简单 WebView 渲染无法免登录读取，若需支持淘宝/天猫需要登录态或授权数据源，首轮暂不实现。真机相册选择器已验证能看到推送到 `/sdcard/Pictures/WardrobeSamples/` 的 30 张样本图；ADB 直接用 `content://` 分享图片因 shell 未授予 URI 读取权限未附加图片（正常相册选择器会自动授权，不视为应用缺陷）。淘宝直链/短链仍保持“提示保存商品图或手动录入”的降级。
 - 2026-12-29 真实模型 30 件样本评测（0.2.6 Debug 评测入口）：在 `app/src/debug` 新增 `DebugEvalActivity`（`android:permission=android.permission.DUMP`，仅 Debug 变异体，`samples/` 通过 debug sourceSet assets 打入），复用 App 的真实 `HttpLinkPreviewFetcher` 与 `wardrobe_ingest` 工具 schema，逐件抓取主图并调用腾讯 TokenHub `hy4-flash`；只记录模型工具参数，**不执行工具、不写入 Room 衣橱数据**。30/30 完成：链接/主图抓取 30/30；原生 `tool_calls` 29/30，另 1/30（#23）模型把合法参数 JSON 放在正文；分类可接受匹配 30/30（无歧义 26/26）；名称/合法品类/颜色/正式度/置信度 30/30，合法季节/厚薄 29/30，品牌 23/30；自动入库资格估算 24/30（6 件因不确定项/OTHER/低置信度进待确认）；平均 17.2s、中位数 15.0s。原始结果 `samples/eval-results-2026-12-29.json`，报告 `samples/eval-report-2026-12-29.md`；评测期间未暴露 API Key。
 - 2026-12-29 正文 JSON 兜底（0.2.6）：针对评测 #23 发现，`AgentOrchestrator` 新增 `recoverJsonToolCall`：仅当 assistant 正文（含 ```json 代码块）是 JSON 对象且恰好唯一通过某个激活工具 schema 时，恢复为一次工具调用，否则维持普通文本响应；新增测试 `validToolArgumentsReturnedAsContentAreRecoveredAsAToolCall`。版本升至 0.2.6（versionCode 7）；本地 62/62 测试通过，LintDebug 0 error/11 warning（UseKtx 5、ModifierParameter 2、SetTextI18n 2、DataExtractionRules 1、ObsoleteSdkInt 1），assembleDebug 成功；APK 30,517,341 bytes，SHA-256 F5D85CF6F64EF61A182093093D98D04C3A0253B6587B5EB04E032A7763EF5A5D；签名证书仍为 f8581d50…7870；真机已安装 0.2.6。
+- 2026-12-29 0.2.6 云端验证：推送 ca234c4 触发 Actions 运行 #12（https://github.com/commonyyx/ClosetManager/actions/runs/52460654543），全部步骤成功，artifact `wardrobe-debug-apk` digest sha256:f89cf9a66a7ddf796120513453b4e7d1b59b75f851707b0e293b284d701c3a68。
 
 ## 9. 开放问题
 
