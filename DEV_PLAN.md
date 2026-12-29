@@ -4,7 +4,7 @@
 > 本文件放在仓库根目录：DEV_PLAN.md
 > 新想法先写进「想法收件箱」；完成一项就改成 `[x]` 并补日期。
 > 最后更新：2026-12-29
-> 当前阶段：M1 第一轮已实现：本地编译、47 项测试与 Lint 通过，debug APK 已产出；待 GitHub Actions、真实 AI Key 与小米真机验收
+> 当前阶段：M1 第一轮已实现：本地 47 项测试与 Lint 通过；GitHub Actions 云端构建成功并产出 debug APK artifact；待真实 AI Key/样本验收与小米真机安装
 
 ## 0. 当前状态
 
@@ -16,9 +16,9 @@
 - compileSdk：37.1（Compose 1.13.1 要求，AGP 9 minor API DSL）/ targetSdk：37
 - 起步方式：GitHub Actions 云端编译 APK；本机未安装 Android Studio，另用仓库外的临时 JDK 21 / Gradle 9.6.0 / Android SDK 37.1 做过本地验证（工具链不进入仓库）
 - 当前事实（2026-12-29 核对）：工作区曾为空；参考会话中给出过源码片段，但没有写入任何文件、从未编译，原“骨架已生成”不成立
-- 当前焦点：第一轮“看板为主场、对话框做 AI 输入、传统页面与技能模块并存”的首版代码已落地并通过本地验证；接下来做云端实跑、真实模型评测和真机走查
-- 当前阻塞：GitHub 远程仓库与推送认证尚未提供；真实 AI 验收需要用户提供支持图像+工具调用的 Key 与样本图；小米真机安装需用户确认
-- 下一步：用户提供 GitHub 空仓库并完成推送 → Actions 实跑并下载 artifact → 用户提供支持视觉+工具调用的 Key 与样本图做真实 AI 验收 → 小米 HyperOS 真机走查（T-018）→ 配置固定调试签名后再录入真实家庭数据
+- 当前焦点：首版代码已推送到 `commonyyx/ClosetManager` 的 `main`，GitHub Actions 云端构建已成功；接下来做真实模型评测和小米真机走查
+- 当前阻塞：真实 AI 验收需要用户提供支持图像+工具调用的 Key 与样本图；小米真机安装需用户确认；固定调试签名 Secrets 尚未配置
+- 下一步：用户在小米 HyperOS 真机安装 CI 产出的 APK 并走查 → 用户提供支持视觉+工具调用的 Key 与样本图做真实 AI 验收 → 配置固定调试签名后再录入真实家庭数据
 
 ## 1. 产品定义
 
@@ -118,7 +118,7 @@
 - [x] M0-6 目标设备 HyperOS 4.0.2.0；minSdk 26；targetSdk 37（2026-12-29）
 
 ### M1 本地单机 MVP
-- [x] M1-1 初始化 Android 项目（本地编译 + debug APK 通过；云端构建仍由 T-019 验收；2026-12-29）
+- [x] M1-1 初始化 Android 项目（本地编译 + debug APK 通过；GitHub Actions 云端构建成功并上传 artifact；小米安装待 T-019 验收；2026-12-29）
 - [~] M1-2 Room schema + 迁移（v1 schema 已导出、Room 测试通过；尚无历史版本可迁移，迁移测试待出现 v2）
 - [~] M1-3 成员管理 + 首次引导（传统表单 + 开放档案/事实；已实现并编译，待真机走查）
 - [~] M1-4 顶部成员切换 + 全家聚合 + 记住上次视角（解析器单测通过；DataStore 回写逻辑已接，待真机）
@@ -161,8 +161,8 @@
 - [x] T-002 数据模型 v0.2
   - 状态：已实现并通过本地编译与 Room/Robolectric 测试；schema JSON 已导出（2026-12-29）；首版 v1 无迁移
   - 验收：Member/Item/ItemPhoto/Outfit/OutfitItem/WearLog/WearLogItem/Capture/ChatMessage/ToolInvocation/MemberFact 表结构；含 memberId；v1 可建库；导出 schema；状态/枚举冻结
-- [ ] T-019 GitHub Actions 云端构建
-  - 状态：`.github/workflows/android.yml` 已写好；本地等价任务通过；尚未 push、未在 GitHub Actions 实跑，小米安装待用户确认，因此不勾选
+- [~] T-019 GitHub Actions 云端构建
+  - 状态：已推送 `main`（17bd285）并触发 Actions 运行 #1，全部步骤成功（单测、Lint、assembleDebug、上传 artifact）；artifact `wardrobe-debug-apk` 26,751,676 bytes 已生成；小米安装待用户确认，因此暂不勾选
   - 验收：push 后自动产出 `app-debug.apk` artifact；小米可安装
 - [~] T-003 成员管理
   - 验收：首次启动用传统表单添加第一位；不预置；增删改归档；关系快捷名；身高/体重/尺码/偏好/避雷可选填写并可在成员详情编辑；成员详情展示来自对话的 MemberFact（带来源、可编辑删除、可撤销）
@@ -260,11 +260,12 @@
 - 2026-12-29 补齐桌面图标；当轮本地验证为 39/39 测试通过、LintDebug 0 error/21 warning、debug APK 构建成功。
 - 2026-12-29 补齐实现缺口：技能清单增加 `dataScopes` 声明；新增 `weather.set_city` 使对话可设置内置天气城市并接入系统提示；Lint 禁用联网的依赖版本新鲜度检查（正确性/安全检查仍开启）；新增 SkillRegistryTest、WeatherRepositoryTest，并扩展 Agent 测试覆盖事实记录/撤销与天气城市设置。最终本地复验：46/46 项测试通过，LintDebug 0 error/10 warning，assembleDebug 成功，APK 28,496,459 bytes。
 - 2026-12-29 增加 Robolectric 主 Activity 启动冒烟测试：真实 Application/AppContainer、Room 文件库、DataStore、MainViewModel 与首帧 Compose 成功启动；全量测试增至 47/47（0 失败），LintDebug 0 error/10 warning，assembleDebug 成功（APK 未变）。无虚拟化环境无法运行 Android 模拟器，仍待小米真机走查。
+- 2026-12-29 GitHub 推送与云端构建：用户提供仓库 `https://github.com/commonyyx/ClosetManager.git`（公开空库，仅含 GitHub 生成的 LICENSE 初始提交）。更正此前 remote 的拼写错误（`commonyx` → `commonyyx`）；完成浏览器 OAuth 登录后 `git fetch` 并把本地 4 个提交变基到远程 `Initial commit`（606652a）之上，得到 2476337、8e63b27、407909c、17bd285；`git push -u origin main` 成功（606652a..17bd285），`main` 跟踪 `origin/main`，LICENSE 保留。GitHub Actions 运行 #1（https://github.com/commonyyx/ClosetManager/actions/runs/52449238923）成功：Set up、Checkout、JDK 21、Android SDK、Gradle、Make wrapper、Unit tests/lint/assembleDebug、Upload debug APK 全部 success；可选固定签名步骤按预期 skipped；artifact `wardrobe-debug-apk` 26,751,676 bytes，digest sha256:7ecfb27d5d1d22fc5b4a1836afdcec9e38f79b396eca7dab044a1583d0b0a3c1。匿名下载 artifact 返回 401，需登录 GitHub 从 Actions 页面下载。T-019 仍需小米真机安装确认后才勾选。
 
 ## 9. 开放问题
 
-- 已定：成员不预置，首次启动用传统表单添加第一位；可选身高、体重、尺码、偏好、避雷；“全家”可记忆且初始默认全家；P0 包含自然语言查询；去背景不进首轮；首轮不做语音/链接抓取/多件套装识别；GitHub 仓库暂按 private 处理。
-- 待用户提供：第一个真实验收使用的 AI 供应商/模型与 Key（只在 App 内输入）；30 件衣服 + 10 张购物截图的样本；GitHub 空仓库地址、推送认证与固定调试签名 Secrets。
+- 已定：成员不预置，首次启动用传统表单添加第一位；可选身高、体重、尺码、偏好、避雷；“全家”可记忆且初始默认全家；P0 包含自然语言查询；去背景不进首轮；首轮不做语音/链接抓取/多件套装识别；实际 GitHub 仓库 `commonyyx/ClosetManager` 为用户创建的公开库（GitHub 上公开可见），API Key 仍只在 App 内输入。
+- 待用户提供：第一个真实验收使用的 AI 供应商/模型与 Key（只在 App 内输入）；30 件衣服 + 10 张购物截图的样本；小米 HyperOS 真机走查结果与固定调试签名 Secrets。
 - 待真机/真实模型验证：AI 识别字段准确率与自动入库阈值；自动入库的误判边界；CameraX 在小米上的权限与拍摄；通知/分享/小组件不在本轮；成员事实的结构化程度是否够用于后续个性化。
 - 已知未做/偏差：天气城市已支持“天气与城市”页面和对话中 `weather.set_city`（仅内置中国城市）；技能清单已声明 `dataScopes`，但只作为契约披露，未做运行时沙箱隔离；T-025 的真实模型评测尚未执行；Lint 仍有 10 条 warning（UseKtx 4、ModifierParameter 2、单色图标层 2、DataExtractionRules 1、ObsoleteSdkInt 1），无 error。
 
@@ -277,3 +278,4 @@
 - 2026-12-29 补齐桌面图标；当轮本地验证为 39/39 测试通过、LintDebug 0 error/21 warning、debug APK 构建成功。
 - 2026-12-29 补齐技能数据范围声明、对话中设置天气城市（仅内置城市）、Lint 联网版本检查配置，并新增相应自动测试。
 - 2026-12-29 增加主 Activity 启动冒烟测试并复验 47 项测试。
+- 2026-12-29 修正 GitHub 远程地址拼写、完成登录与首次推送；GitHub Actions 实跑 #1 成功并产出 `wardrobe-debug-apk` artifact；T-019 记为部分完成，待小米安装确认。
