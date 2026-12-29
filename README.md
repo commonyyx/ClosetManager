@@ -56,6 +56,8 @@ App 内“设置 → AI 输入设置”：
 
 工具函数名遵循 OpenAI 的 `[A-Za-z0-9_-]{1,64}` 规范（例如 `wardrobe_ingest`、`family_list_members`），并在构造工具规格时强制校验；**能力探测通过只说明探测工具可用**，不能替代一次真实输入测试。若模型服务仍拒绝工具定义，App 会保留错误信息并允许重试。
 
+工具调用轮次中，App 会把思考模型返回的 `reasoning_content` 在同一轮内原样回传（例如腾讯混元 `hy4-flash` 的默认思考模式），且工具结果消息只发送标准的 `tool_call_id` 与 `content`，不发送非标准 `name`。思考内容只用于当前轮继续推理，不落库、不展示。
+
 API Key 由 Android Keystore 的 AES-GCM 密钥加密，仅密文与 IV 写入应用私有 SharedPreferences；不写日志、不进 Git、不随导出。没有 Key 时数据、看板、手动表单与本地筛选仍可用。
 
 ## 数据与隐私
@@ -74,7 +76,7 @@ API Key 由 Android Keystore 的 AES-GCM 密钥加密，仅密文与 IV 写入�
 ## 当前外部状态（2026-12-29）
 
 - GitHub 仓库 `https://github.com/commonyyx/ClosetManager` 已推送 `main`；GitHub Actions 的 `Build Android APK` 运行 #1、#2、#3（工具名修复提交 `56c690b`）均成功并上传 `wardrobe-debug-apk` artifact。artifact 下载需登录 GitHub（匿名 API 返回 401）。
-- 用户已在小米真机安装 0.2.0 并在 App 内配置腾讯 TokenHub 自定义 OpenAI 兼容接口（`hy4-flash`）。能力探测通过，但实际图片/链接入库被服务端以 `tools` 参数非法拒绝：0.2.0 的工具函数名带点号，不符合 OpenAI 函数名规范。0.2.1 已改为下划线命名并增加发送前校验与回归测试，**待用户安装新包复测**。
+- 用户已在小米真机安装 0.2.0 并在 App 内配置腾讯 TokenHub 自定义 OpenAI 兼容接口（`hy4-flash`）。能力探测通过，但实际图片/链接入库被服务端以 `tools` 参数非法拒绝：0.2.0 的工具函数名带点号，不符合 OpenAI 函数名规范。0.2.1 已改为下划线命名并增加发送前校验；0.2.2 再按腾讯混元文档移除 tool 消息中非标准的 `name` 字段，并在同一轮工具调用中回传 `reasoning_content`，**待用户安装 0.2.2 复测**。
 - 真实模型准确率验收仍需 30 件衣物 + 10 张购物截图样本并逐项记录识别字段与自动入库结果；Key 只在 App 内输入，不进入仓库或聊天。
-- 固定调试签名 Secrets 尚未配置。CI 每次默认用 runner 临时 debug 签名，不能与本机调试签名的包互相覆盖；`artifacts/wardrobe-debug-0.2.1.apk` 沿用本机调试签名（与 0.2.0 本地包证书一致），可直接覆盖此前本机签名的安装包；若手机上是其他签名（如直接装 CI artifact），需先卸载或统一用同一签名源。
+- 固定调试签名 Secrets 尚未配置。CI 每次默认用 runner 临时 debug 签名，不能与本机调试签名的包互相覆盖；`artifacts/wardrobe-debug-0.2.2.apk` 沿用本机调试签名（与 0.2.0/0.2.1 本地包证书一致），可直接覆盖此前本机签名的安装包；若手机上是其他签名（如直接装 CI artifact），需先卸载或统一用同一签名源。
 - 其余小米 HyperOS 真机走查（拍照、相册、分享、天气、后台策略等）尚未完成；通知/备份不在本轮。

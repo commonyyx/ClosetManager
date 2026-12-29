@@ -209,6 +209,85 @@ class OpenAiCompatibleClientTest {
     }
 
     @Test
+    fun toolFollowUpRoundKeepsReasoningContentAndUsesStandardToolMessageShape() = runBlocking {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody(
+                """
+                {
+                  "choices": [{
+                    "message": {
+                      "role": "assistant",
+                      "content": null,
+                      "reasoning_content": "先查库存再回答",
+                      "tool_calls": [{
+                        "id": "call_9",
+                        "type": "function",
+                        "function": {"name": "wardrobe_search", "arguments": "{\"limit\":1}"}
+                      }]
+                    }
+                  }]
+                }
+                """.trimIndent()
+            )
+        )
+        val tool = ToolSpec(
+            name = "wardrobe_search",
+            description = "查衣橱",
+            parameters = jsonSchema(properties = mapOf("limit" to stringProp("上限")))
+        )
+        val first = client.complete(
+            config = config,
+            apiKey = "sk-test-only",
+            messages = listOf(LlmMessage(role = "user", text = "有几件")),
+            tools = listOf(tool)
+        )
+        assertEquals("先查库存再回答", first.reasoningContent)
+        assertEquals("wardrobe_search", first.toolCalls.single().name)
+        server.takeRequest(5, TimeUnit.SECONDS) ?: throw AssertionError("server received no first request")
+
+        server.enqueue(
+            MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json")
+                .setBody("""{"choices":[{"message":{"role":"assistant","content":"共 1 件"}}]}""")
+        )
+        val second = client.complete(
+            config = config,
+            apiKey = "sk-test-only",
+            messages = listOf(
+                LlmMessage(role = "user", text = "有几件"),
+                LlmMessage(
+                    role = "assistant",
+                    text = first.text,
+                    toolCalls = first.toolCalls,
+                    reasoningContent = first.reasoningContent
+                ),
+                LlmMessage(
+                    role = "tool",
+                    name = "wardrobe_search",
+                    toolCallId = "call_9",
+                    text = """{"items":[]}"""
+                )
+            ),
+            tools = listOf(tool)
+        )
+        assertEquals("共 1 件", second.text)
+
+        val recorded = server.takeRequest(5, TimeUnit.SECONDS) ?: throw AssertionError("server received no second request")
+        val body = Json.parseToJsonElement(recorded.body.readUtf8()).jsonObject
+        val wireMessages = body["messages"]!!.jsonArray
+        val assistant = wireMessages[1].jsonObject
+        assertEquals("assistant", assistant["role"]!!.jsonPrimitive.content)
+        assertEquals("先查库存再回答", assistant["reasoning_content"]!!.jsonPrimitive.content)
+        val assistantCall = assistant["tool_calls"]!!.jsonArray.single().jsonObject
+        assertEquals("call_9", assistantCall["id"]!!.jsonPrimitive.content)
+        assertEquals("wardrobe_search", assistantCall["function"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+        val toolMessage = wireMessages[2].jsonObject
+        assertEquals("tool", toolMessage["role"]!!.jsonPrimitive.content)
+        assertEquals("call_9", toolMessage["tool_call_id"]!!.jsonPrimitive.content)
+        assertEquals("""{"items":[]}""", toolMessage["content"]!!.jsonPrimitive.content)
+        assertFalse("tool message must not send non-standard name", toolMessage.containsKey("name"))
+    }
+
+    @Test
     fun providerConfigMustBeHttpsAndPointToTheApiRoot() {
         assertTrue(providerConfigError(AiProviderConfig(baseUrl = "http://example.com/v1", model = "m"))!!.contains("HTTPS"))
         assertTrue(providerConfigError(AiProviderConfig(baseUrl = "https://example.com/v1/chat/completions", model = "m"))!!.contains("/chat/completions"))

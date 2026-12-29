@@ -79,7 +79,8 @@ class AgentOrchestrator(
                 messages += LlmMessage(
                     role = "assistant",
                     text = response.text,
-                    toolCalls = response.toolCalls
+                    toolCalls = response.toolCalls,
+                    reasoningContent = response.reasoningContent
                 )
                 for (call in response.toolCalls) {
                     onProgress(progressLabel(call.name))

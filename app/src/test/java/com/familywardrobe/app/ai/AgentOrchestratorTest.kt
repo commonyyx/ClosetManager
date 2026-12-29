@@ -97,7 +97,8 @@ class AgentOrchestratorTest {
             mutableListOf(
                 LlmResponse(
                     text = null,
-                    toolCalls = listOf(LlmToolCall("call_1", "wardrobe_ingest", args))
+                    toolCalls = listOf(LlmToolCall("call_1", "wardrobe_ingest", args)),
+                    reasoningContent = "先识别这件外套"
                 ),
                 LlmResponse(text = "已经帮你放进女儿的衣橱了，点卡片可以撤销。", toolCalls = emptyList())
             )
@@ -150,6 +151,8 @@ class AgentOrchestratorTest {
         assertTrue(fake.calls[1].last().text!!.contains("saved"))
         assertTrue(fake.calls[0].last().images.isNotEmpty())
         assertEquals(1, fake.calls[0].last().images.size)
+        val assistantRound = fake.calls[1].first { it.role == "assistant" && it.toolCalls.isNotEmpty() }
+        assertEquals("先识别这件外套", assistantRound.reasoningContent)
         assertTrue(fake.toolSpecsSeen.first().any { it.name == "wardrobe_ingest" })
 
         assertTrue(runtime.undo(invocation.id))

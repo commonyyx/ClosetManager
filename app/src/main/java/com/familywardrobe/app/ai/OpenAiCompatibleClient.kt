@@ -124,11 +124,13 @@ class OpenAiCompatibleClient(
 
     private fun encodeMessage(message: LlmMessage): JsonObject = buildJsonObject {
         put("role", message.role)
+        if (message.role == "assistant") {
+            message.reasoningContent?.takeIf { it.isNotBlank() }?.let { put("reasoning_content", it) }
+        }
         when {
             message.role == "tool" -> {
                 put("tool_call_id", message.toolCallId ?: "")
                 put("content", message.text ?: "")
-                message.name?.let { put("name", it) }
             }
             message.toolCalls.isNotEmpty() -> {
                 if (message.text.isNullOrBlank()) put("content", JsonNull) else put("content", message.text)
@@ -176,6 +178,8 @@ class OpenAiCompatibleClient(
         val message = choice["message"]?.let { runCatching { it.jsonObject }.getOrNull() }
             ?: throw AiException("模型返回缺少 message", "INVALID_RESPONSE")
         val text = parseContent(message["content"])
+        val reasoning = (message["reasoning_content"] as? JsonPrimitive)
+            ?.contentOrNull?.takeIf { it.isNotBlank() }
         val calls = mutableListOf<LlmToolCall>()
         val rawCalls = message["tool_calls"] as? JsonArray
         rawCalls?.forEachIndexed { index, element ->
@@ -193,7 +197,7 @@ class OpenAiCompatibleClient(
                 arguments = arguments
             )
         }
-        return LlmResponse(text = text, toolCalls = calls)
+        return LlmResponse(text = text, toolCalls = calls, reasoningContent = reasoning)
     }
 
     private fun parseContent(content: JsonElement?): String? {

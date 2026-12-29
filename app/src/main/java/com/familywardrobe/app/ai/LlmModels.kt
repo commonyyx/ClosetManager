@@ -17,12 +17,16 @@ data class LlmMessage(
     val images: List<LlmImage> = emptyList(),
     val toolCalls: List<LlmToolCall> = emptyList(),
     val toolCallId: String? = null,
-    val name: String? = null
+    val name: String? = null,
+    /** Thinking-model output that OpenAI-compatible gateways (e.g. Hunyuan) require echoing
+     *  back on the assistant tool-call message within the same turn. Never persisted or shown. */
+    val reasoningContent: String? = null
 )
 
 data class LlmResponse(
     val text: String?,
-    val toolCalls: List<LlmToolCall>
+    val toolCalls: List<LlmToolCall>,
+    val reasoningContent: String? = null
 )
 
 class AiException(
