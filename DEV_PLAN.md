@@ -1,0 +1,274 @@
+# 衣橱管家 — 开发规划
+
+> 单一事实来源（Single Source of Truth）。
+> 本文件放在仓库根目录：DEV_PLAN.md
+> 新想法先写进「想法收件箱」；完成一项就改成 `[x]` 并补日期。
+> 最后更新：2026-12-29
+> 当前阶段：M1 第一轮已实现：本地编译、39 项测试与 Lint 通过，debug APK 已产出；待 GitHub Actions、真实 AI Key 与小米真机验收
+
+## 0. 当前状态
+
+- App 名：衣橱管家
+- 包名：com.familywardrobe.app
+- 目标平台：Android 原生（Kotlin + Jetpack Compose）
+- 目标设备：小米 HyperOS 4.0.2.0
+- minSdk：26
+- compileSdk：37.1（Compose 1.13.1 要求，AGP 9 minor API DSL）/ targetSdk：37
+- 起步方式：GitHub Actions 云端编译 APK；本机未安装 Android Studio，另用仓库外的临时 JDK 21 / Gradle 9.6.0 / Android SDK 37.1 做过本地验证（工具链不进入仓库）
+- 当前事实（2026-12-29 核对）：工作区曾为空；参考会话中给出过源码片段，但没有写入任何文件、从未编译，原“骨架已生成”不成立
+- 当前焦点：第一轮“看板为主场、对话框做 AI 输入、传统页面与技能模块并存”的首版代码已落地并通过本地验证；接下来做云端实跑、真实模型评测和真机走查
+- 当前阻塞：GitHub 远程仓库与推送认证尚未提供；真实 AI 验收需要用户提供支持图像+工具调用的 Key 与样本图；小米真机安装需用户确认
+- 下一步：用户提供 GitHub 空仓库并完成推送 → Actions 实跑并下载 artifact → 用户提供支持视觉+工具调用的 Key 与样本图做真实 AI 验收 → 小米 HyperOS 真机走查（T-018）→ 配置固定调试签名后再录入真实家庭数据
+
+## 1. 产品定义
+
+**一句话**：妈妈一个人管理全家 3～4 个成员的衣服；看板负责呈现和交互，对话框负责把照片、截图和一句话丢进来，系统做“认、记、想”。
+
+**核心场景**
+- 买完衣服：拍照/截图 → 自动识别 → 自动入库 → 可撤销
+- 买之前：查重，避免重复购买
+- 每天早上：看“全家今日”或某个成员的今日穿搭
+- 找衣服：问“女儿有什么厚外套”“这件放哪了”
+- 维护：穿着记录、洗护状态、闲置提醒
+
+**产品原则**
+- 傻瓜：日常入库不填表单；默认自动，异常才问；成员建档/编辑和异常修正使用简单传统表单
+- 看板为主场，对话框为输入：不是纯聊天 App；今日穿搭、天气、衣橱数据、结构洞察等模块都能点开详情，常用操作直接点按钮
+- AI 是核心能力：AI 负责非结构化输入的理解与编排；看板渲染、按钮、统计、洞察、表单不依赖每次调用模型
+- AI 不可用时降级：没有 API Key 或断网时，已入库数据、看板、表单和本地筛选仍可用
+- 数据库说真话：数量/清单/位置从数据库查，LLM 只负责理解与表达
+- 一个数据源、一套用例：AI 工具、看板按钮、表单都调用同一套业务用例写入 Room
+- 成员档案开放：身高、体重、尺码、偏好、避雷等作为结构资料；对话里明确说出的额外信息保存为带来源、可编辑删除的事实
+- 家庭 = 成员档案，不是多端协作；不是权限系统
+- 其他人不装 App；妈妈分享穿搭图片到家庭群即可
+- 不做社交、不做社区、不做虚拟试穿、不做 3D 衣橱
+
+**成功指标**
+- 新衣入库 ≤ 10 秒，0 次打字
+- 初始 30 件 ≤ 5 分钟
+- 今日穿搭决策 ≤ 5 秒
+- 家庭成员切换 ≤ 1 次点击
+- 导出后可恢复到新手机
+- AI 不可用时，衣橱/统计/手动穿搭仍可用
+
+## 2. 已锁定决策
+
+| 编号 | 决策 | 日期 | 说明 |
+|---|---|---|---|
+| D-001 | Android 原生 | 2026-12-29 | Kotlin + Jetpack Compose；全家小米 |
+| D-002 | 单管理员 + 多成员档案 | 2026-12-29 | 妈妈管理；爸爸/孩子只是归属人；不做多端协作 |
+| D-003 | 本地优先，无后端 | 2026-12-29 | 数据存 Room；不做账号/同步/权限 |
+| D-004 | BYOK | 2026-12-29 | 妈妈配置一次 API Key；Key 存 Keystore |
+| D-005 | AI 为核心能力，保留降级 | 2026-12-29（修订） | AI 是首版主链路；手动表单只做异常修正和无 Key/离线兜底 |
+| D-006 | 不做社交 | 2026-12-29 | 只生成穿搭图片，通过系统分享发微信 |
+| D-007 | 暂时不上架 | 2026-12-29 | APK 侧载；后续再处理备案/商店 |
+| D-008 | 轻量服务器仅可选 | 2026-12-29 | 只做备份/批量导入，不做家庭同步 |
+| D-009 | 不使用 Google 服务 | 2026-12-29 | 不用 Firebase/Google ML Kit |
+| D-010 | 广告后续再议 | 2026-12-29 | 不进入核心流程；先不做 |
+| D-011 | 成员开放设置 | 2026-12-29 | 不预置妈妈/爸爸/孩子；首次启动引导添加第一位 |
+| D-012 | Today 记住上次视角 | 2026-12-29 | DataStore 保存上次选中的成员/全家；删除后回退第一位 |
+| D-013 | 目标设备 | 2026-12-29 | 小米 HyperOS 4.0.2.0；minSdk 26；targetSdk 37 |
+| D-014 | APP 名 / 包名 | 2026-12-29 | 衣橱管家 / com.familywardrobe.app |
+| D-015 | CI 云端构建 | 2026-12-29 | 用 GitHub Actions 出 debug APK；本地暂不装 Android Studio |
+| D-016 | 看板优先的融合形态 | 2026-12-29 | 首页是一张可操作的看板；对话框主要做输入与回执；成员建档/编辑等保留传统表单和详情页 |
+| D-017 | 技能同时提供工具和看板模块 | 2026-12-29 | 插件化技能清单注册 AI 工具、看板模块、数据范围和开关；直接按钮调用同一业务用例，不经 LLM；首轮只内置可信技能 |
+| D-018 | 成员开放档案 | 2026-12-29 | 结构资料（身高/体重/尺码/偏好/避雷）用表单编辑；对话明确说出的额外信息存 MemberFact，带来源、可撤销、可编辑删除 |
+| D-019 | 衣橱洞察由规则计算 | 2026-12-29 | 结构偏科、闲置、高龄建议来自确定性规则与数据库，AI 只转述，不凭空编造 |
+
+## 3. 技术栈
+
+- 客户端：Kotlin + Jetpack Compose（单模块，AGP 9 内置 Kotlin）
+- 本地数据：Room + DataStore
+- 图片：CameraX + Android Photo Picker + Coil
+- 网络：OkHttp + kotlinx.serialization；AI 直连 OpenAI 兼容接口
+- 后台：WorkManager；提醒用 AlarmManager + 本地通知
+- 小组件：Glance
+- 分享：ACTION_SEND；图片分享
+- 天气：Open-Meteo（免费无 Key）或国内接口
+- AI：BYOK，直连 OpenAI 兼容接口；Key 存 Android Keystore
+- 无后端；无账号；无 Firebase
+- CI：GitHub Actions 云端编译
+- 可选后续：Rust + SQLite 备份/管理服务（不是 MVP）
+
+## 4. 数据模型 v0.2（设计定稿，待实现与编译验证）
+
+- Member：id, name, relation?, avatarColor, heightCm?, weightKg?, sizesJson?, preferencesJson?, avoidancesJson?, sortOrder, archivedAt?, createdAt, updatedAt
+- Item：id, memberId, name, category?, colorsJson, seasonsJson, warmth?, formality?, brand?, priceFen?, purchasedAt?, location?, status, notes?, embedding?, wearCount, lastWornAt?, createdAt, updatedAt
+- ItemPhoto：id, itemId, localPath, cutoutPath?, isPrimary, createdAt
+- Outfit：id, memberId, occasion?, weatherJson?, feedback?, createdAt
+- OutfitItem：outfitId, itemId
+- WearLog：id, memberId, outfitId?, date, feedback?, notes?, createdAt
+- WearLogItem：wearLogId, itemId
+- Capture：id, memberId?, mediaUri, mediaType, status, aiResultJson?, confidence?, sourceAttachmentId?, resultItemId?, createdAt, processedAt?
+- ChatMessage：id, role, text?, attachmentsJson?, cardsJson?, entityRefsJson?, status, errorCode?, createdAt
+- ToolInvocation：id, turnId, skillId, toolName, argsJson, resultJson?, status, errorCode?, idempotencyKey?, undoJson?, createdAt
+- MemberFact：id, memberId, category, key, value, source, sourceMessageId?, createdAt, updatedAt
+- AppPrefs（DataStore）：lastSelectedMemberId（成员 id 或 ALL）、城市与天气缓存、AI 非敏感配置、启用技能、提醒暂缓键
+
+> 约定：ID 用 UUID；时间戳用 epoch millis；穿着日期用 epochDay；价格用 `priceFen: Long?`；JSON 用字符串/TypeConverter；首版 Room 版本为 1 并导出 schema，禁止破坏性迁移；成员删除=归档，衣物删除=ARCHIVED；历史引用限制物理删除；有子表的记录不用 `REPLACE`。状态代码：Item `IN_USE/STORAGE/LAUNDRY/SOLD/ARCHIVED`（推荐只取 IN_USE/STORAGE）；品类 `TOP/BOTTOM/DRESS/OUTERWEAR/SHOES/ACCESSORY/OTHER`；季节 `SPRING/SUMMER/AUTUMN/WINTER/ALL_SEASON`；反馈 `LIKED/TOO_HOT/TOO_COLD/NOT_SUITABLE/REJECTED`。图片与附件存应用私有目录，库中只存相对路径。
+
+## 5. 里程碑
+
+### M0 需求与验证
+- [x] M0-1 成员由用户自行添加，不预置（2026-12-29）
+- [x] M0-2 Today 默认打开上次选择的成员/视角（2026-12-29）
+- [ ] M0-3 30 件衣服 + 10 个购物截图 AI 识别测试
+- [x] M0-4 数据模型 v0.2（11 张表已实现，schema 已导出，本地编译与 Room 测试通过；2026-12-29）
+- [~] M0-5 页面与看板 v0.2（看板/输入台/传统表单页面已实现并编译；待真机视觉与交互走查）
+- [x] M0-6 目标设备 HyperOS 4.0.2.0；minSdk 26；targetSdk 37（2026-12-29）
+
+### M1 本地单机 MVP
+- [x] M1-1 初始化 Android 项目（本地编译 + debug APK 通过；云端构建仍由 T-019 验收；2026-12-29）
+- [~] M1-2 Room schema + 迁移（v1 schema 已导出、Room 测试通过；尚无历史版本可迁移，迁移测试待出现 v2）
+- [~] M1-3 成员管理 + 首次引导（传统表单 + 开放档案/事实；已实现并编译，待真机走查）
+- [~] M1-4 顶部成员切换 + 全家聚合 + 记住上次视角（解析器单测通过；DataStore 回写逻辑已接，待真机）
+- [~] M1-5 拍照/相册多选（CameraX/Photo Picker/分享入口与压缩已实现并编译；未在真机验证相机）
+- [~] M1-6 BYOK 设置（预设/Key/Keystore/能力探测已实现，假 HTTP 测试通过；真实 Key 待用户验证）
+- [~] M1-7 AI 识别 + 自动入库 + 撤销（工具循环/假模型/Room 事务/幂等撤销测试通过；真实模型未验证）
+- [~] M1-8 衣物列表/详情/编辑（看板卡片、壁橱、详情、手动编辑、归档已实现并编译；待真机）
+- [~] M1-9 Today 全家/个人卡（规则版；引擎/事务/反馈单测通过，页面已接；待真机与真实天气）
+- [~] M1-10 一键穿着/反馈（仅“就这套”写 WearLog、其它反馈不写穿着，仓库测试通过；待真机）
+- [~] M1-11 自然语言查询（工具/卡片/假模型循环已实现；真实模型未验证；无 Key 本地筛选可用）
+- [~] M1-12 简单统计（看板概览与结构/闲置/高龄洞察已实现，规则单测通过；待真机）
+- [ ] M1-13 导出/导入备份
+- [ ] M1-14 小米真机测试
+
+### M2 低摩擦增强
+- [ ] M2-1 分享面板查重
+- [ ] M2-2 批量导入
+- [ ] M2-3 今日卡生成图片分享微信
+- [ ] M2-4 桌面小组件
+- [ ] M2-5 本地通知
+- [ ] M2-6 洗护状态
+- [ ] M2-7 洗标 OCR（可选）
+
+### M3 以后
+- [ ] M3-1 套装识别（一张图多件）
+- [ ] M3-2 一周穿搭/旅行打包
+- [ ] M3-3 可选服务器备份/Web 管理端
+- [ ] M3-4 广告/商业化
+- [ ] M3-5 开源/MCP/小爱
+
+## 6. 任务清单
+
+> 完成标准：代码 + 真机/云端构建验证 + 验收项 + 更新本文件。
+> 状态记号：`[x]` 已完成并有验证证据；`[~]` 已实现并且本地编译/自动测试通过，但仍缺本文件要求的云端、真实 Key 或真机验收；`[ ]` 尚未完成。
+
+### P0
+- [x] T-001 初始化 Android 项目
+  - 状态：已完成本地初始化与构建验证（2026-12-29）；Compose 工程、主题、版本目录、wrapper、APK 可产物；无 Google Play services/Firebase/ML Kit；minSdk 26
+  - 验收：Compose 空壳可编译出 APK；无 Google 依赖；minSdk 26
+- [x] T-002 数据模型 v0.2
+  - 状态：已实现并通过本地编译与 Room/Robolectric 测试；schema JSON 已导出（2026-12-29）；首版 v1 无迁移
+  - 验收：Member/Item/ItemPhoto/Outfit/OutfitItem/WearLog/WearLogItem/Capture/ChatMessage/ToolInvocation/MemberFact 表结构；含 memberId；v1 可建库；导出 schema；状态/枚举冻结
+- [ ] T-019 GitHub Actions 云端构建
+  - 状态：`.github/workflows/android.yml` 已写好；本地等价任务通过；尚未 push、未在 GitHub Actions 实跑，小米安装待用户确认，因此不勾选
+  - 验收：push 后自动产出 `app-debug.apk` artifact；小米可安装
+- [~] T-003 成员管理
+  - 验收：首次启动用传统表单添加第一位；不预置；增删改归档；关系快捷名；身高/体重/尺码/偏好/避雷可选填写并可在成员详情编辑；成员详情展示来自对话的 MemberFact（带来源、可编辑删除、可撤销）
+- [~] T-004 成员切换 + 全家 + 记住上次视角
+  - 验收：DataStore 记住 lastSelectedMemberId；删除当前成员后自动回退；无成员则进引导
+- [~] T-005 拍照/相册入口
+  - 验收：CameraX + Photo Picker；多选；图片压缩
+- [~] T-006 BYOK 设置
+  - 验收：provider 预设/base URL/model/key；测试连接并验证工具调用+图像能力；Keystore 加密；HTTPS；不写日志；导出不含 key
+- [~] T-007 AI 识别 pipeline
+  - 验收：图片 → JSON；品类/颜色/季节/厚薄/正式度；置信度；失败回退
+- [~] T-008 自动入库 + 撤销 + 待确认
+  - 验收：高置信自动保存；低置信进待确认且只问关键问题；幂等防重复；撤销可用；智能输入台保留失败输入
+- [~] T-009 衣橱列表/详情
+  - 验收：按成员筛选；从模块/查询卡片进网格与详情；编辑；归档；无 AI 时可用
+- [~] T-010 归属默认为当前成员
+  - 验收：拍照默认当前视角成员；在“全家”视角下拍照先选成员；卡片可改归属
+- [~] T-011 Today 看板
+  - 验收：首页看板模块可点击进详情；今日穿搭在视觉中心；全家 3～4 张卡且可一键操作；个人视角；天气接口/缓存/预报详情
+- [~] T-012 一键穿着/反馈
+  - 验收：就这套/换一套/不合适可直接在卡上操作；仅就这套写 WearLog；反馈持久化并影响下次推荐
+- [~] T-013 自然语言查询
+  - 验收：对话框输入，经技能工具查成员/品类/位置/数量；跨成员；数据来自 DB；无 Key 时降级为本地筛选
+- [~] T-014 简单统计
+  - 验收：成员件数、全家总数、品类/厚薄构成、30 天没穿；看板数据卡可点入过滤列表；不做复杂报表
+- [ ] T-015 导出/导入备份
+  - 验收：JSON + 图片 zip；可恢复；不含 API Key
+- [ ] T-016 本地通知
+  - 验收：每日提醒；权限引导；可关闭；不依赖后台常驻
+- [~] T-017 错误/空状态/权限引导
+  - 验收：无 Key、无网络、识别失败、无成员、无衣服均有友好状态
+- [ ] T-018 小米真机测试
+  - 验收：安装、拍照、相册、分享、通知、备份；HyperOS 后台策略检查
+- [~] T-020 手动兜底表单
+  - 验收：手动入库、编辑已有信息、无 Key/离线降级路径；与 AI/看板共用同一套用例和数据库
+- [~] T-021 技能与看板模块运行时
+  - 验收：技能清单声明工具/看板模块/数据范围/开关；模块可按数据自动刷新；关闭技能后其工具、卡片和模块消失；首轮仅内置可信技能
+- [~] T-022 Agent / Provider / 对话持久化
+  - 验收：OpenAI 兼容客户端支持图像+工具调用；最多 6 步、可取消/重试；ChatMessage/ToolInvocation 落库；模型不能写 SQL/任意文件/任意 URL；假模型与假 HTTP 测试
+- [~] T-023 看板与智能输入 UI
+  - 验收：一屏看板 + 底部智能输入台 + 紧凑处理面板；无底部 Tab；模块点击进详情；首次引导/成员资料/设置使用传统页面表单；主题与空状态
+- [~] T-024 衣橱洞察引擎
+  - 验收：结构偏科、30 天未穿、高龄/更新候选由确定性规则计算；卡片可点开依据与涉及衣物；可暂不提醒；数据不足不生成结论；单测覆盖
+- [~] T-025 真实模型评测与安全护栏
+  - 状态：假模型、假 HTTPS 服务、工具校验与自动入库/撤销护栏已实现并通过测试；真实模型评测与阈值校准未做
+  - 验收：真实 Key 下验证识别/工具调用/入库或追问/查询/事实/撤销；按 M0-3 的 30 件 + 10 张截图记录字段准确率和自动入库率；阈值校准；提示注入与密钥保护测试
+
+### P1
+- [ ] T-101 分享面板查重
+- [ ] T-102 重复检测（embedding + 属性）
+- [ ] T-103 批量导入
+- [ ] T-104 今日卡生成图片分享微信
+- [ ] T-105 桌面小组件
+- [ ] T-106 洗护状态
+- [ ] T-107 洗标 OCR
+- [ ] T-108 语音更新位置
+- [ ] T-109 可选服务器备份/Web 管理端
+
+### P2
+- [ ] T-201 套装识别（一张图多件）
+- [ ] T-202 一周穿搭/旅行打包
+- [ ] T-203 NFC 标签
+- [ ] T-204 广告/商业化
+- [ ] T-205 开源/MCP
+- [ ] T-206 小爱同学接入
+
+## 7. 想法收件箱
+
+> 新想法先记在这里，不打断当前里程碑。定期评估：转任务 / 暂缓 / 放弃。
+
+- IDEA-001 今日穿搭卡生成图片发家庭群
+- IDEA-002 洗标 OCR
+- IDEA-003 一张图识别多件（套装识别）
+- IDEA-004 语音更新位置
+- IDEA-005 洗护状态/待洗提醒
+- IDEA-006 一周穿搭/旅行打包清单
+- IDEA-007 旧手机/平板当衣橱屏
+- IDEA-008 NFC 标签
+- IDEA-009 可选服务器自动备份
+- IDEA-010 开源 + MCP 后端
+- IDEA-011 广告/买断/订阅
+- IDEA-012 小爱同学接入
+- IDEA-013 购买前查重/愿望单
+- IDEA-014 “给谁买”跨成员查重
+
+## 8. 完成日志
+
+- 2026-12-29 完成需求方向讨论：Android 原生、单管理员多成员、本地优先、无后端、BYOK。
+- 2026-12-29 完成初始开发规划。
+- 2026-12-29 记录更正：此前只在聊天中给出未编译的源码片段，从未写入工作区；原“生成骨架”不成立，T-001/T-002 回到未开始。
+- 2026-12-29 确认第一轮方向：看板为主场、对话框主要做 AI 输入；传统表单/详情页与 AI 融合；技能同时提供 AI 工具和看板模块；成员档案支持结构资料与带来源的开放事实；洞察由规则计算。计划落盘并开始重建工程。
+- 2026-12-29 首轮代码基线落地：工程/CI 工作流、Room v0.2 与 schema、技能/卡片/看板模块运行时、成员表单与开放事实、BYOK/Keystore/Agent 循环、AI 入库/查询/撤销、今日规则搭配、反馈、天气缓存、概览/结构/闲置/高龄洞察、CameraX/Photo Picker/分享入口、手动兜底页面、本地搜索和桌面图标已实现。仓库外临时 JDK 21 + Gradle 9.6.0 + Android SDK 37.1 下 Kotlin/Room 编译通过；最终本地验证：39 项 JVM/Robolectric 测试全部通过（0 失败），LintDebug 0 error（21 条 warning），assembleDebug 成功，APK 28,496,459 bytes（约 27.2 MiB；本地临时 debug 签名，仅作冒烟）。
+- 2026-12-29 本地验证注意：项目目录含中文时，Windows 上 Gradle 测试 worker 的 classpath 参数文件出现乱码导致 `ClassNotFoundException`；在 ASCII 虚拟盘路径下测试全部通过，CI 的 Linux 路径为 ASCII。Lint 在本机联网检查依赖版本时长时间等待，使用 `--offline` 完成验证；CI 环境联网执行同一 Lint 任务。这些不改变仓库交付物。
+- 2026-12-29 待外部完成：GitHub 仓库/推送/Actions 实跑（T-019）；真实视觉+工具调用 Key 与衣物/截图样本（T-025、M0-3）；小米 HyperOS 真机安装与交互走查（T-018）；稳定调试签名 Secrets；T-025 完整评测后校准自动入库阈值。
+
+## 9. 开放问题
+
+- 已定：成员不预置，首次启动用传统表单添加第一位；可选身高、体重、尺码、偏好、避雷；“全家”可记忆且初始默认全家；P0 包含自然语言查询；去背景不进首轮；首轮不做语音/链接抓取/多件套装识别；GitHub 仓库暂按 private 处理。
+- 待用户提供：第一个真实验收使用的 AI 供应商/模型与 Key（只在 App 内输入）；30 件衣服 + 10 张购物截图的样本；GitHub 空仓库地址、推送认证与固定调试签名 Secrets。
+- 待真机/真实模型验证：AI 识别字段准确率与自动入库阈值；自动入库的误判边界；CameraX 在小米上的权限与拍摄；通知/分享/小组件不在本轮；成员事实的结构化程度是否够用于后续个性化。
+- 已知未做/偏差：天气城市目前通过“天气与城市”普通页面选择，尚未接入对话中设城市；技能清单尚未加细粒度的数据范围声明；T-025 的真实模型评测尚未执行；Lint 仍有 21 条 warning（多为依赖版本提示、UseKtx、单色图标层等），无 error。
+
+## 10. 变更记录
+
+- 2026-12-29 初始化开发规划。
+- 2026-12-29 增加 APP 名/包名、HyperOS 4.0.2.0、GitHub Actions 云端构建、成员开放设置、记住上次视角。
+- 2026-12-29 修订 D-005 并新增 D-016～D-019；数据模型升级 v0.2；新增 T-020～T-025；记录参考会话未落盘代码的更正；明确工程基线重建与验收顺序。
+- 2026-12-29 首轮实现落地并记录本地验证结果；未完成的云端、真实模型和真机项保留为部分完成/未完成，不提前标完成。
+- 2026-12-29 补齐桌面图标；最终本地验证为 39/39 测试通过、LintDebug 0 error/21 warning、debug APK 构建成功。

@@ -1,0 +1,76 @@
+# 衣橱管家
+
+一个本地优先的家庭衣橱 Android App。它不是“聊天机器人外壳”，也不是传统表单堆叠：
+
+- **看板是主场**：今日穿搭、天气、衣橱数据、结构/闲置/高龄洞察、待确认和最近入库都在一张可滚动的看板里，模块可点开详情，按钮可直接操作。
+- **对话框主要是 AI 输入台**：把照片、购物截图或一句话丢进来，AI 调用技能完成识别、清洗、归类、查询和记录。
+- **传统页面与表单并存**：首次成员建档、成员资料、衣物详情/编辑、设置都是正常页面；无 Key 或断网时仍可使用。
+- **技能即模块**：每个技能注册 AI 工具和看板模块；直接按钮调用同一套用例，不经过 LLM。首轮只加载内置可信技能。
+- **数据库说真话**：数量、清单、位置、推荐来自 Room 和规则引擎；模型只理解、选工具和表达，不写 SQL、不编数据。
+
+开发规划和当前真实状态以 [DEV_PLAN.md](DEV_PLAN.md) 为准。
+
+## 技术栈
+
+- Kotlin 2.4.10 + Jetpack Compose（AGP 9.5 内置 Kotlin，Compose 编译器插件对齐）
+- AGP 9.5.3 / Gradle 9.6.0 / JDK 21 / compileSdk 37.1 / targetSdk 37 / minSdk 26（Compose 1.13.1 要求 compileSdk 至少 37.1，targetSdk 仍为 37）
+- Room 2.8.5（Room v1，导出 schema）+ DataStore Preferences
+- CameraX、系统 Photo Picker、Coil、OkHttp、kotlinx.serialization
+- BYOK：直接连接 OpenAI 兼容 Chat Completions，需模型同时支持图像输入与工具调用
+- 不使用 Firebase、Google Play services、Google ML Kit；无后端、无账号、无广告 SDK
+
+## 构建
+
+GitHub Actions 在 push 到 `main`、PR 或手动触发时运行单测、Lint、组装 debug APK，并上传 `app/build/outputs/apk/debug/app-debug.apk` 为 artifact。
+
+本地构建需要 JDK 21 与 Android SDK（platform `android-37.1`、build-tools `37.0.0`）。在 `local.properties` 设置 `sdk.dir` 后：
+
+```bash
+./gradlew testDebugUnitTest lintDebug assembleDebug
+```
+
+首次本地执行 `./gradlew` 时 Gradle 需要下载 wrapper 发行包。
+
+### 稳定调试签名（开始录真实数据前）
+
+GitHub 每次运行默认会生成一把新的临时 debug 签名，APK 之间不能覆盖安装。为了以后能直接升级而不丢数据，开始录入真实家庭数据前请配置一把固定的项目调试 keystore：
+
+1. 在仓库外生成 keystore（可用任意 JDK 21 的 `keytool`）：
+   ```bash
+   keytool -genkeypair -v -keystore wardrobe-debug.jks -alias wardrobe-debug \
+     -keyalg RSA -keysize 2048 -validity 10000 -storepass <口令> -keypass <口令> \
+     -dname "CN=Wardrobe Debug, O=Family, C=CN"
+   ```
+2. 将 keystore 做 base64，写入 GitHub 仓库 Secrets：`DEBUG_KEYSTORE_BASE64`、`DEBUG_KEYSTORE_PASSWORD`、`DEBUG_KEY_ALIAS`、`DEBUG_KEY_PASSWORD`。
+3. 工作流检测到 `DEBUG_KEYSTORE_BASE64` 后会把文件放到 runner 临时目录并通过环境变量交给 Gradle；keystore 本身不会进入 Git。
+
+未配置时仍可编译冒烟 APK，但不应作为长期录入真实数据的安装包；也不要使用 release 签名或把密钥提交到仓库。
+
+## AI 配置
+
+App 内“设置 → AI 输入设置”：
+
+1. 选择供应商或自定义 OpenAI 兼容地址（必须是 HTTPS，填到 `/v1` 这一级）。
+2. 填入同时支持 **图像输入 + function/tool calling** 的模型名和 API Key。
+3. 点“保存并测试连接”。测试会发一张 64×64 纯红图和 `report_color` 工具，检查模型是否真的能看图并调用工具。
+
+API Key 由 Android Keystore 的 AES-GCM 密钥加密，仅密文与 IV 写入应用私有 SharedPreferences；不写日志、不进 Git、不随导出。没有 Key 时数据、看板、手动表单与本地筛选仍可用。
+
+## 数据与隐私
+
+- 衣物、照片、成员、对话、工具调用记录都保存在本机应用私有目录和 Room。
+- 配好 AI 后，用户输入、相关图片、必要的成员偏好和上下文会直接发送给用户选择的模型服务，用于理解和工具调用。
+- 图片复制到私有目录后压缩到最长边 1600 像素；数据库只存相对路径。
+- Android 自动云备份已关闭（`allowBackup=false`）。
+
+## 首轮范围
+
+覆盖：成员表单与开放档案、成员记住视角、手动兜底录入、AI 入库/待确认/撤销、自然语言查询、对话事实、今日规则搭配、天气缓存、穿着反馈、衣橱概览与结构/闲置/高龄洞察、BYOK 与技能/看板运行时。
+
+暂不做：语音输入、购物链接抓取、以图搜衣、套装多件识别、向量查重、备份导出、通知、外发分享、桌面小组件、release 签名、可选服务器。
+
+## 需要用户协助的外部条件
+
+- GitHub 空仓库地址、推送认证；默认按 private 处理。
+- 真实 AI 验收需要一把支持视觉与工具调用的 Key（只在 App 里输入）以及衣物照片/购物截图样本；没有真实 Key 时只能验证假模型管线。
+- 小米真机安装与体验确认；在没有完成前不会把真机任务标成完成。
