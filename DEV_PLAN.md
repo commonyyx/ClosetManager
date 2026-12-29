@@ -162,7 +162,7 @@
   - 状态：已实现并通过本地编译与 Room/Robolectric 测试；schema JSON 已导出（2026-12-29）；首版 v1 无迁移
   - 验收：Member/Item/ItemPhoto/Outfit/OutfitItem/WearLog/WearLogItem/Capture/ChatMessage/ToolInvocation/MemberFact 表结构；含 memberId；v1 可建库；导出 schema；状态/枚举冻结
 - [x] T-019 GitHub Actions 云端构建
-  - 状态：已推送 `main`，Actions 运行 #1（17bd285）与 #2（266a59e，文档提交）全部步骤成功，产出 artifact `wardrobe-debug-apk`（26,751,676 bytes）；用户已在小米真机安装 debug APK 并测试 AI 输入（2026-12-29）；云端 artifact 匿名下载受 GitHub 401 限制，需登录后下载
+  - 状态：已推送 `main`，Actions 运行 #1（17bd285）、#2（266a59e，文档提交）与 #3（56c690b，工具名修复）全部步骤成功，产出 artifact `wardrobe-debug-apk`；用户已在小米真机安装 debug APK 并测试 AI 输入（2026-12-29）；云端 artifact 匿名下载受 GitHub 401 限制，需登录后下载
   - 验收：push 后自动产出 `app-debug.apk` artifact；小米可安装
 - [~] T-003 成员管理
   - 验收：首次启动用传统表单添加第一位；不预置；增删改归档；关系快捷名；身高/体重/尺码/偏好/避雷可选填写并可在成员详情编辑；成员详情展示来自对话的 MemberFact（带来源、可编辑删除、可撤销）
@@ -263,6 +263,7 @@
 - 2026-12-29 增加 Robolectric 主 Activity 启动冒烟测试：真实 Application/AppContainer、Room 文件库、DataStore、MainViewModel 与首帧 Compose 成功启动；全量测试增至 47/47（0 失败），LintDebug 0 error/10 warning，assembleDebug 成功（APK 未变）。无虚拟化环境无法运行 Android 模拟器，仍待小米真机走查。
 - 2026-12-29 GitHub 推送与云端构建：用户提供仓库 `https://github.com/commonyyx/ClosetManager.git`（公开空库，仅含 GitHub 生成的 LICENSE 初始提交）。更正此前 remote 的拼写错误（`commonyx` → `commonyyx`）；完成浏览器 OAuth 登录后 `git fetch` 并把本地 4 个提交变基到远程 `Initial commit`（606652a）之上，得到 2476337、8e63b27、407909c、17bd285；`git push -u origin main` 成功（606652a..17bd285），`main` 跟踪 `origin/main`，LICENSE 保留。GitHub Actions 运行 #1（https://github.com/commonyyx/ClosetManager/actions/runs/52449238923）成功：Set up、Checkout、JDK 21、Android SDK、Gradle、Make wrapper、Unit tests/lint/assembleDebug、Upload debug APK 全部 success；可选固定签名步骤按预期 skipped；artifact `wardrobe-debug-apk` 26,751,676 bytes，digest sha256:7ecfb27d5d1d22fc5b4a1836afdcec9e38f79b396eca7dab044a1583d0b0a3c1。匿名下载 artifact 返回 401，需登录 GitHub 从 Actions 页面下载。T-019 仍需小米真机安装确认后才勾选。
 - 2026-12-29 真机反馈与 0.2.1 修复：用户真机截图（`APP截图/`，未提交入库）显示 AI 设置为自定义 OpenAI 兼容接口、腾讯 TokenHub `hy4-flash`，能力探测（纯红图 + `report_color`）通过；实际图片/淘宝链接入库请求返回 HTTP 400：“The request parameter tools is invalid: function name or schema definition is malformed. Please check the tools definition.”。根因：0.2.0 的 13 个内置工具名含点号（如 `wardrobe.ingest`），不符合 OpenAI 函数名 `[A-Za-z0-9_-]{1,64}` 的字符约束，而探测工具 `report_color` 合法，所以能力探测通过、完整工具列表失败。修复：全部工具改为下划线命名（如 `wardrobe_ingest`、`family_list_members`、`weather_set_city`），同步系统提示、工具结果/错误提示、进度标签、注释与测试；`ToolSpec` 构造时强制校验函数名；`SkillRegistry` 对旧点号名保留只读别名，保证 0.2.0 已落库的撤销记录仍可解析到新处理器；版本升至 versionCode 2 / versionName 0.2.1。新增“所有内置工具出网名称合法且顶层 schema 为 object”“非法点号名被拒绝”“旧点号调用名仍可解析”回归测试。本地复验：50/50 项测试通过，LintDebug 0 error/10 warning，assembleDebug 成功；本地 APK 27,786,631 bytes，SHA-256 E3CB5797B5ABF3BB1618BBC29A36B28E3E9DB56C291593D98C26C94F98116629；与 0.2.0 本地包使用同一调试签名证书（SHA-256 f8581d50289ab92e14aae86d25018b68e73903c5fb49639f9a066f3341077870），可在已安装 0.2.0 本地包的手机上直接覆盖安装。修复后的真实模型调用是否被 TokenHub 接受，仍待用户安装 0.2.1 复测。
+- 2026-12-29 修复提交云端验证：推送 56c690b 触发 Actions 运行 #3（https://github.com/commonyyx/ClosetManager/actions/runs/52450960370），全部步骤成功（工作流约 3m20s），artifact `wardrobe-debug-apk` 网页显示 25.5 MB（约 26.7 MB），digest sha256:97908df383cbd3c60d04c4bfc0c3cc0f51470d0dacd292f961d03eeda30a54b1。CI 与本地均通过 50 项测试、Lint 与构建；CI 产物使用 runner 临时 debug 签名，`artifacts/wardrobe-debug-0.2.1.apk` 使用本机调试签名。
 
 ## 9. 开放问题
 
