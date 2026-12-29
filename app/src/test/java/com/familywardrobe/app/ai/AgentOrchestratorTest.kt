@@ -205,6 +205,32 @@ class AgentOrchestratorTest {
         assertEquals(ToolStatus.OK, cityInvocation.status)
     }
 
+    @Test
+    fun promptTellsTheModelNotToIngestLinkOnlyMessages() = runBlocking {
+        prefs.setAiConfig(AiProviderConfig(baseUrl = "https://example.test/v1", model = "fake-vision"))
+        val fake = FakeLlmClient(
+            mutableListOf(
+                LlmResponse("这个链接我暂时打不开。你可以把商品图保存后发给我，或者先用手动录入。", emptyList())
+            )
+        )
+        val registry = SkillRegistry(listOf(WardrobeSkill(), FamilySkill(), OutfitSkill()))
+        val agent = AgentOrchestrator(
+            services = services,
+            registry = registry,
+            runtime = ToolRuntime(registry, services),
+            llm = fake
+        )
+        val result = agent.sendMessage(
+            "【淘宝】https://e.tb.cn/h.example 「加厚羽绒服」 入库这件衣服",
+            emptyList()
+        )
+        assertEquals(MessageStatus.COMPLETE, result.assistantMessage.status)
+        val system = fake.calls.single().first { it.role == "system" }.text.orEmpty()
+        assertTrue(system.contains("首轮不抓取链接"))
+        assertTrue(system.contains("不要调用 wardrobe_ingest"))
+        assertTrue(system.contains("手动录入"))
+    }
+
     private class FakeLlmClient(
         private val responses: MutableList<LlmResponse>
     ) : LlmClient {
