@@ -69,6 +69,14 @@ class PhotoStore(private val context: Context) {
         }.getOrNull()
     }
 
+    /** Decodes/compresses a remote order-product image and stores it under photos/ for an item. */
+    suspend fun importBytesToItemPhoto(bytes: ByteArray): String? {
+        val upload = importBytesToUploads(bytes) ?: return null
+        val photo = copyToItemPhotos(upload)
+        runCatching { absolutePath(upload).delete() }
+        return photo
+    }
+
     suspend fun copyToItemPhotos(uploadRelative: String): String? = withContext(Dispatchers.IO) {
         runCatching {
             val source = absolutePath(uploadRelative)

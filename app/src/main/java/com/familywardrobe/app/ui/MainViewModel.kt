@@ -14,6 +14,7 @@ import com.familywardrobe.app.data.local.ItemPhotoEntity
 import com.familywardrobe.app.data.local.MemberEntity
 import com.familywardrobe.app.data.local.MemberFactEntity
 import com.familywardrobe.app.data.local.ToolInvocationEntity
+import com.familywardrobe.app.data.order.OrderCsvParser
 import com.familywardrobe.app.data.prefs.AppPrefs
 import com.familywardrobe.app.data.repo.ManualItemInput
 import com.familywardrobe.app.domain.ai.AiCapabilityResult
@@ -43,6 +44,8 @@ import com.familywardrobe.app.domain.weather.WeatherSnapshot
 import com.familywardrobe.app.domain.weather.weatherLabel
 import com.familywardrobe.app.skills.ToolSpec
 import com.familywardrobe.app.ui.navigation.AppScreen
+import com.familywardrobe.app.ui.orderimport.OrderImportRowUi
+import com.familywardrobe.app.ui.orderimport.OrderImportState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -82,6 +85,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     private val _composer = MutableStateFlow(ComposerState())
     val composer: StateFlow<ComposerState> = _composer.asStateFlow()
+
+    private val _orderImport = MutableStateFlow(OrderImportState())
+    val orderImport: StateFlow<OrderImportState> = _orderImport.asStateFlow()
 
     private val _excludedByMember = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
 
@@ -443,6 +449,170 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     suspend fun archiveItem(itemId: String): Result<Boolean> =
         runCatching { container.wardrobeRepository.archiveItem(itemId) }
 
+    // ---------- Order CSV import ----------
+
+    fun loadOrderCsv(fileName: String, bytes: ByteArray) {
+        val displayName = fileName.substringAfterLast('/').substringAfterLast('\\').take(120).ifBlank { "订单文件" }
+        if (bytes.isEmpty()) {
+            _orderImport.value = OrderImportState(fileName = displayName, parseError = "文件为空，请选择有效的订单 CSV 或 XLSX")
+            return
+        }
+        if (bytes.size > MAX_ORDER_CSV_BYTES) {
+            _orderImport.value = OrderImportState(fileName = displayName, parseError = "文件超过 20 MB，请拆分后再导入")
+            return
+        }
+        _orderImport.value = OrderImportState(fileName = displayName, parsing = true)
+        viewModelScope.launch {
+            val parsedResult = withContext(Dispatchers.IO) { runCatching { OrderCsvParser.parse(bytes) } }
+            val parsed = parsedResult.getOrElse { error ->
+                _orderImport.value = OrderImportState(
+                    fileName = displayName,
+                    parseError = error.message ?: "文件解析失败，请检查格式（支持 CSV 与 XLSX）"
+                )
+                return@launch
+            }
+            val existing = runCatching { container.orderImportService.existingFingerprints() }.getOrDefault(emptySet())
+            val activeMembers = runCatching { container.memberRepository.activeMembers.first() }.getOrDefault(emptyList())
+            val selectedId = container.preferences.prefs.first().lastSelectedMemberId
+            val defaultMember = activeMembers.firstOrNull { it.id == selectedId }?.id ?: activeMembers.firstOrNull()?.id
+            val rows = parsed.rows.map { row ->
+                val already = row.fingerprint in existing
+                // 默认只勾选“疑似衣物且非交易关闭”的新行；非衣物/关闭订单仍可手动勾选。
+                OrderImportRowUi(
+                    row = row,
+                    alreadyImported = already,
+                    selected = OrderCsvParser.isDefaultSelected(row, already)
+                )
+            }
+            _orderImport.value = OrderImportState(
+                fileName = displayName,
+                rows = rows,
+                headers = parsed.headers,
+                mappedColumns = parsed.mappedColumns,
+                totalDataRows = parsed.totalDataRows,
+                duplicateRows = parsed.duplicateRows,
+                invalidRows = parsed.invalidRows,
+                blankRows = parsed.blankRows,
+                warnings = parsed.warnings,
+                encoding = parsed.encoding,
+                memberId = defaultMember,
+                message = if (activeMembers.isEmpty()) "请先添加家庭成员后再导入订单" else null
+            )
+        }
+    }
+
+    fun setOrderImportError(message: String, fileName: String? = null) {
+        _orderImport.value = OrderImportState(fileName = fileName, parseError = message)
+    }
+
+    fun selectOrderImportMember(memberId: String) {
+        _orderImport.update { if (it.importing) it else it.copy(memberId = memberId, message = null) }
+    }
+
+    fun toggleOrderImportRow(key: String) {
+        _orderImport.update { state ->
+            if (state.importing || state.parsing) return@update state
+            state.copy(rows = state.rows.map { row ->
+                if (row.key == key && !row.alreadyImported) row.copy(selected = !row.selected) else row
+            })
+        }
+    }
+
+    fun selectAllOrderImportRows(select: Boolean) {
+        _orderImport.update { state ->
+            if (state.importing || state.parsing) return@update state
+            state.copy(rows = state.rows.map { row ->
+                when {
+                    row.alreadyImported -> row
+                    !select -> row.copy(selected = false)
+                    // 批量只勾选“疑似衣物且非交易关闭”的行，避免把零食/数码误批量入库；
+                    // 被误判的衣物可在列表里逐行手动勾选。
+                    row.row.categoryGuess != null && !row.row.orderClosed -> row.copy(selected = true)
+                    else -> row
+                }
+            })
+        }
+    }
+
+    fun resetOrderImport() {
+        if (_orderImport.value.importing) return
+        _orderImport.value = OrderImportState()
+    }
+
+    fun importSelectedOrders() {
+        val state = _orderImport.value
+        if (state.importing || state.parsing) return
+        val memberId = state.memberId
+        if (memberId.isNullOrBlank()) {
+            eventChannel.trySend("请先选择归属成员")
+            return
+        }
+        val targets = state.rows.filter { it.selected && !it.alreadyImported }
+        if (targets.isEmpty()) {
+            eventChannel.trySend("请先勾选要导入的新商品")
+            return
+        }
+        _orderImport.update {
+            it.copy(
+                importing = true,
+                progress = "准备导入…",
+                importedCount = 0,
+                failedCount = 0,
+                imageFailedCount = 0,
+                done = false,
+                message = null
+            )
+        }
+        viewModelScope.launch {
+            var imported = 0
+            var failed = 0
+            var imageFailed = 0
+            val succeeded = mutableSetOf<String>()
+            try {
+                targets.forEachIndexed { index, rowUi ->
+                    _orderImport.update { it.copy(progress = "正在导入 ${index + 1}/${targets.size}：${rowUi.row.title.take(18)}…") }
+                    try {
+                        val outcome = container.orderImportService.importRow(memberId, rowUi.row)
+                        imported++
+                        if (outcome.imageFailed) imageFailed++
+                        succeeded += rowUi.key
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        failed++
+                    }
+                    _orderImport.update { current ->
+                        current.copy(
+                            importedCount = imported,
+                            failedCount = failed,
+                            imageFailedCount = imageFailed,
+                            rows = current.rows.map { row ->
+                                if (row.key in succeeded) row.copy(alreadyImported = true, selected = false) else row
+                            }
+                        )
+                    }
+                }
+            } finally {
+                val parts = mutableListOf("导入完成：成功 $imported 件")
+                if (failed > 0) parts += "失败 $failed 件"
+                if (imageFailed > 0) parts += "其中 $imageFailed 件主图下载失败（商品已入库）"
+                val message = parts.joinToString("，")
+                _orderImport.update {
+                    it.copy(
+                        importing = false,
+                        progress = null,
+                        done = true,
+                        importedCount = imported,
+                        failedCount = failed,
+                        imageFailedCount = imageFailed,
+                        message = message
+                    )
+                }
+                eventChannel.trySend(message)
+            }
+        }
+    }
+
     suspend fun confirmReview(captureId: String, draft: ItemDraft?): Result<ItemEntity> =
         runCatching {
             val capture = container.wardrobeRepository.getCapture(captureId) ?: error("待确认项不存在")
@@ -706,6 +876,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     companion object {
         const val WEATHER_STALE_MILLIS = 60L * 60 * 1000
         const val MAX_ATTACHMENTS = 6
+        const val MAX_ORDER_CSV_BYTES = 20 * 1024 * 1024
 
         fun factory(container: AppContainer): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {

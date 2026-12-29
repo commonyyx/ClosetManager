@@ -24,6 +24,8 @@ samples/images/
 samples/screenshots/
 # User-provided local evidence screenshots are not part of the source repository.
 APP截图/
+# User-provided local order exports / screenshots contain personal purchase data; never commit them.
+测试相关/
 
 # OS
 .DS_Store

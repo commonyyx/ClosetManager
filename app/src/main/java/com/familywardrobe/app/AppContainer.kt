@@ -8,6 +8,7 @@ import com.familywardrobe.app.ai.OpenAiCompatibleClient
 import com.familywardrobe.app.core.security.AndroidSecretStore
 import com.familywardrobe.app.data.link.HttpLinkPreviewFetcher
 import com.familywardrobe.app.data.local.AppDatabase
+import com.familywardrobe.app.data.order.OrderImportService
 import com.familywardrobe.app.data.photo.PhotoStore
 import com.familywardrobe.app.data.prefs.AppPreferences
 import com.familywardrobe.app.data.repo.ConversationRepository
@@ -74,6 +75,7 @@ class AppContainer(context: Context) {
     val toolRuntime = ToolRuntime(skillRegistry, services)
     val llmClient: LlmClient = OpenAiCompatibleClient()
     val linkPreviewFetcher = HttpLinkPreviewFetcher()
+    val orderImportService = OrderImportService(wardrobeRepository, photoStore, linkPreviewFetcher)
     val agent = AgentOrchestrator(
         services = services,
         registry = skillRegistry,

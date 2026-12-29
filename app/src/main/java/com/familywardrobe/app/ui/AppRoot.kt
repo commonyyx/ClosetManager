@@ -44,6 +44,7 @@ import com.familywardrobe.app.ui.members.MemberFormScreen
 import com.familywardrobe.app.ui.members.MemberListScreen
 import com.familywardrobe.app.ui.navigation.AppScreen
 import com.familywardrobe.app.ui.onboarding.OnboardingScreen
+import com.familywardrobe.app.ui.orderimport.OrderImportScreen
 import com.familywardrobe.app.ui.settings.AiSettingsScreen
 import com.familywardrobe.app.ui.settings.SettingsScreen
 import com.familywardrobe.app.ui.settings.WeatherScreen
@@ -136,6 +137,7 @@ fun AppRoot(viewModel: MainViewModel) {
                                 AppScreen.Settings -> SettingsScreen(state, viewModel)
                                 AppScreen.AiSettings -> AiSettingsScreen(state, viewModel)
                                 AppScreen.Weather -> WeatherScreen(state, viewModel)
+                                AppScreen.OrderImport -> OrderImportScreen(state, viewModel)
                             }
                         }
                     }

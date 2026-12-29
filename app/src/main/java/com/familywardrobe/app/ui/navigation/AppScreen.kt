@@ -17,4 +17,5 @@ sealed interface AppScreen {
     data object Settings : AppScreen
     data object AiSettings : AppScreen
     data object Weather : AppScreen
+    data object OrderImport : AppScreen
 }

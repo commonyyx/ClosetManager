@@ -66,6 +66,11 @@ fun SettingsScreen(state: MainUiState, viewModel: MainViewModel) {
                 onClick = { viewModel.navigate(AppScreen.Weather) }
             )
             SettingsRow(
+                "订单导入（CSV）",
+                "从电商历史订单导出文件批量添加衣物（本机解析）",
+                onClick = { viewModel.navigate(AppScreen.OrderImport) }
+            )
+            SettingsRow(
                 "手动录入一件衣服",
                 "没有 AI 或识别失败时的备用入口",
                 onClick = { viewModel.navigate(AppScreen.ItemForm()) }
