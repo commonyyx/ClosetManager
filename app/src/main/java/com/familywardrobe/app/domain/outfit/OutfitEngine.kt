@@ -11,7 +11,7 @@ import kotlin.math.abs
 
 /**
  * Deterministic rule-only outfit selection. It never calls a model and never invents items.
- * The same engine feeds the dashboard, the "换一套" action and the AI `outfit.suggest` tool.
+ * The same engine feeds the dashboard, the "换一套" action and the AI `outfit_suggest` tool.
  */
 class OutfitEngine {
     private data class Scored(val item: ItemEntity, val score: Int)

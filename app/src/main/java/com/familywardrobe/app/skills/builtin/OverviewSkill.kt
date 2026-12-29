@@ -28,12 +28,12 @@ import kotlinx.serialization.json.put
 
 class OverviewSkill : SkillPack {
     private val summarySpec = ToolSpec(
-        name = "overview.summary",
+        name = "overview_summary",
         description = "读取衣橱真实汇总：有效成员数、有效衣物总数、各品类数量、30 天未穿数量。用于回答“全家多少件/有哪些/统计”等问题。",
         parameters = jsonSchema(emptyMap())
     )
     private val insightsSpec = ToolSpec(
-        name = "overview.insights",
+        name = "overview_insights",
         description = "读取当前衣橱的结构偏科、闲置、高龄更新、当季组合不足建议。建议由确定性规则计算；用户问“有什么建议/衣橱缺什么/哪些没穿”时调用。",
         parameters = jsonSchema(emptyMap())
     )

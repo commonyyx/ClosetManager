@@ -4,7 +4,7 @@
 > 本文件放在仓库根目录：DEV_PLAN.md
 > 新想法先写进「想法收件箱」；完成一项就改成 `[x]` 并补日期。
 > 最后更新：2026-12-29
-> 当前阶段：M1 第一轮已实现：本地 47 项测试与 Lint 通过；GitHub Actions 云端构建成功并产出 debug APK artifact；待真实 AI Key/样本验收与小米真机安装
+> 当前阶段：M1 第一轮已实现：本地 50 项测试与 Lint 通过，GitHub Actions 云端构建成功；真机实测发现 AI 工具函数名兼容问题，0.2.1 已修复并本地验证，待真机复测；待真实模型准确率验收与稳定签名
 
 ## 0. 当前状态
 
@@ -16,9 +16,9 @@
 - compileSdk：37.1（Compose 1.13.1 要求，AGP 9 minor API DSL）/ targetSdk：37
 - 起步方式：GitHub Actions 云端编译 APK；本机未安装 Android Studio，另用仓库外的临时 JDK 21 / Gradle 9.6.0 / Android SDK 37.1 做过本地验证（工具链不进入仓库）
 - 当前事实（2026-12-29 核对）：工作区曾为空；参考会话中给出过源码片段，但没有写入任何文件、从未编译，原“骨架已生成”不成立
-- 当前焦点：首版代码已推送到 `commonyyx/ClosetManager` 的 `main`，GitHub Actions 云端构建已成功；接下来做真实模型评测和小米真机走查
-- 当前阻塞：真实 AI 验收需要用户提供支持图像+工具调用的 Key 与样本图；小米真机安装需用户确认；固定调试签名 Secrets 尚未配置
-- 下一步：用户在小米 HyperOS 真机安装 CI 产出的 APK 并走查 → 用户提供支持视觉+工具调用的 Key 与样本图做真实 AI 验收 → 配置固定调试签名后再录入真实家庭数据
+- 当前焦点：首版代码已推送到 `commonyyx/ClosetManager` 的 `main`，GitHub Actions 云端构建成功；用户已在小米真机安装 0.2.0 并完成首次 AI 输入测试，发现工具函数名带点号被服务端拒绝；0.2.1 已改为下划线命名、通过本地验证，待用户覆盖安装复测
+- 当前阻塞：需要用户在小米真机安装 0.2.1 复测 AI 入库/查询/事实/撤销等真实模型流程；完整评测仍缺 30 件衣物 + 10 张截图样本与字段准确率记录；固定调试签名 Secrets 尚未配置
+- 下一步：用户安装 `artifacts/wardrobe-debug-0.2.1.apk` 覆盖旧包 → 复测真实工具调用与入库/查询/事实/撤销 → 提供样本完成 M0-3/T-025 评测 → 完成其余真机走查并配置稳定签名
 
 ## 1. 产品定义
 
@@ -118,20 +118,20 @@
 - [x] M0-6 目标设备 HyperOS 4.0.2.0；minSdk 26；targetSdk 37（2026-12-29）
 
 ### M1 本地单机 MVP
-- [x] M1-1 初始化 Android 项目（本地编译 + debug APK 通过；GitHub Actions 云端构建成功并上传 artifact；小米安装待 T-019 验收；2026-12-29）
+- [x] M1-1 初始化 Android 项目（本地编译 + debug APK 通过；GitHub Actions 云端构建 #1/#2 成功并上传 artifact；用户已在小米真机安装并测试 AI 输入；2026-12-29）
 - [~] M1-2 Room schema + 迁移（v1 schema 已导出、Room 测试通过；尚无历史版本可迁移，迁移测试待出现 v2）
 - [~] M1-3 成员管理 + 首次引导（传统表单 + 开放档案/事实；已实现并编译，待真机走查）
 - [~] M1-4 顶部成员切换 + 全家聚合 + 记住上次视角（解析器单测通过；DataStore 回写逻辑已接，待真机）
 - [~] M1-5 拍照/相册多选（CameraX/Photo Picker/分享入口与压缩已实现并编译；未在真机验证相机）
-- [~] M1-6 BYOK 设置（预设/Key/Keystore/能力探测已实现，假 HTTP 测试通过；真实 Key 待用户验证）
-- [~] M1-7 AI 识别 + 自动入库 + 撤销（工具循环/假模型/Room 事务/幂等撤销测试通过；真实模型未验证）
+- [~] M1-6 BYOK 设置（预设/Key/Keystore/能力探测已实现，假 HTTP 测试通过；腾讯 TokenHub `hy4-flash` 真机能力探测通过；完整工具调用因 0.2.0 函数名带点号被拒，0.2.1 修复待复测）
+- [~] M1-7 AI 识别 + 自动入库 + 撤销（工具循环/假模型/Room 事务/幂等撤销测试通过；真实模型首轮请求因函数名不合法被拒，0.2.1 修复并本地验证，待真机重跑）
 - [~] M1-8 衣物列表/详情/编辑（看板卡片、壁橱、详情、手动编辑、归档已实现并编译；待真机）
 - [~] M1-9 Today 全家/个人卡（规则版；引擎/事务/反馈单测通过，页面已接；待真机与真实天气）
 - [~] M1-10 一键穿着/反馈（仅“就这套”写 WearLog、其它反馈不写穿着，仓库测试通过；待真机）
-- [~] M1-11 自然语言查询（工具/卡片/假模型循环已实现；真实模型未验证；无 Key 本地筛选可用）
+- [~] M1-11 自然语言查询（工具/卡片/假模型循环已实现；真实模型完整工具调用待 0.2.1 真机复测；无 Key 本地筛选可用）
 - [~] M1-12 简单统计（看板概览与结构/闲置/高龄洞察已实现，规则单测通过；待真机）
 - [ ] M1-13 导出/导入备份
-- [ ] M1-14 小米真机测试
+- [~] M1-14 小米真机测试（真机已安装并测 AI 输入；发现工具名兼容问题，0.2.1 待复测；其余交互待走查）
 
 ### M2 低摩擦增强
 - [ ] M2-1 分享面板查重
@@ -161,8 +161,8 @@
 - [x] T-002 数据模型 v0.2
   - 状态：已实现并通过本地编译与 Room/Robolectric 测试；schema JSON 已导出（2026-12-29）；首版 v1 无迁移
   - 验收：Member/Item/ItemPhoto/Outfit/OutfitItem/WearLog/WearLogItem/Capture/ChatMessage/ToolInvocation/MemberFact 表结构；含 memberId；v1 可建库；导出 schema；状态/枚举冻结
-- [~] T-019 GitHub Actions 云端构建
-  - 状态：已推送 `main`（17bd285）并触发 Actions 运行 #1，全部步骤成功（单测、Lint、assembleDebug、上传 artifact）；artifact `wardrobe-debug-apk` 26,751,676 bytes 已生成；小米安装待用户确认，因此暂不勾选
+- [x] T-019 GitHub Actions 云端构建
+  - 状态：已推送 `main`，Actions 运行 #1（17bd285）与 #2（266a59e，文档提交）全部步骤成功，产出 artifact `wardrobe-debug-apk`（26,751,676 bytes）；用户已在小米真机安装 debug APK 并测试 AI 输入（2026-12-29）；云端 artifact 匿名下载受 GitHub 401 限制，需登录后下载
   - 验收：push 后自动产出 `app-debug.apk` artifact；小米可安装
 - [~] T-003 成员管理
   - 验收：首次启动用传统表单添加第一位；不预置；增删改归档；关系快捷名；身高/体重/尺码/偏好/避雷可选填写并可在成员详情编辑；成员详情展示来自对话的 MemberFact（带来源、可编辑删除、可撤销）
@@ -194,7 +194,8 @@
   - 验收：每日提醒；权限引导；可关闭；不依赖后台常驻
 - [~] T-017 错误/空状态/权限引导
   - 验收：无 Key、无网络、识别失败、无成员、无衣服均有友好状态
-- [ ] T-018 小米真机测试
+- [~] T-018 小米真机测试
+  - 状态：真机已安装 0.2.0 并能打开 AI 输入与 AI 设置（用户截图）；首次真实 AI 输入因 0.2.0 工具函数名带点号被腾讯 TokenHub `hy4-flash` 拒绝（HTTP 400），0.2.1 修复待复测；拍照/相册/分享/天气/通知/备份与 HyperOS 后台策略未走查
   - 验收：安装、拍照、相册、分享、通知、备份；HyperOS 后台策略检查
 - [~] T-020 手动兜底表单
   - 验收：手动入库、编辑已有信息、无 Key/离线降级路径；与 AI/看板共用同一套用例和数据库
@@ -207,7 +208,7 @@
 - [~] T-024 衣橱洞察引擎
   - 验收：结构偏科、30 天未穿、高龄/更新候选由确定性规则计算；卡片可点开依据与涉及衣物；可暂不提醒；数据不足不生成结论；单测覆盖
 - [~] T-025 真实模型评测与安全护栏
-  - 状态：假模型、假 HTTPS 服务、工具校验与自动入库/撤销护栏已实现并通过测试；真实模型评测与阈值校准未做
+  - 状态：假模型、假 HTTPS 服务、工具校验与自动入库/撤销护栏已实现并通过测试；用户在真机配置腾讯 TokenHub `hy4-flash`（自定义 OpenAI 兼容），视觉+工具能力探测通过；实际图片/链接入库返回 HTTP 400（tools 函数名或 schema 不合法），0.2.1 已改为下划线函数名并本地验证，待真机复测；30 件+10 截图准确率评测与阈值校准未做
   - 验收：真实 Key 下验证识别/工具调用/入库或追问/查询/事实/撤销；按 M0-3 的 30 件 + 10 张截图记录字段准确率和自动入库率；阈值校准；提示注入与密钥保护测试
 
 ### P1
@@ -261,13 +262,14 @@
 - 2026-12-29 补齐实现缺口：技能清单增加 `dataScopes` 声明；新增 `weather.set_city` 使对话可设置内置天气城市并接入系统提示；Lint 禁用联网的依赖版本新鲜度检查（正确性/安全检查仍开启）；新增 SkillRegistryTest、WeatherRepositoryTest，并扩展 Agent 测试覆盖事实记录/撤销与天气城市设置。最终本地复验：46/46 项测试通过，LintDebug 0 error/10 warning，assembleDebug 成功，APK 28,496,459 bytes。
 - 2026-12-29 增加 Robolectric 主 Activity 启动冒烟测试：真实 Application/AppContainer、Room 文件库、DataStore、MainViewModel 与首帧 Compose 成功启动；全量测试增至 47/47（0 失败），LintDebug 0 error/10 warning，assembleDebug 成功（APK 未变）。无虚拟化环境无法运行 Android 模拟器，仍待小米真机走查。
 - 2026-12-29 GitHub 推送与云端构建：用户提供仓库 `https://github.com/commonyyx/ClosetManager.git`（公开空库，仅含 GitHub 生成的 LICENSE 初始提交）。更正此前 remote 的拼写错误（`commonyx` → `commonyyx`）；完成浏览器 OAuth 登录后 `git fetch` 并把本地 4 个提交变基到远程 `Initial commit`（606652a）之上，得到 2476337、8e63b27、407909c、17bd285；`git push -u origin main` 成功（606652a..17bd285），`main` 跟踪 `origin/main`，LICENSE 保留。GitHub Actions 运行 #1（https://github.com/commonyyx/ClosetManager/actions/runs/52449238923）成功：Set up、Checkout、JDK 21、Android SDK、Gradle、Make wrapper、Unit tests/lint/assembleDebug、Upload debug APK 全部 success；可选固定签名步骤按预期 skipped；artifact `wardrobe-debug-apk` 26,751,676 bytes，digest sha256:7ecfb27d5d1d22fc5b4a1836afdcec9e38f79b396eca7dab044a1583d0b0a3c1。匿名下载 artifact 返回 401，需登录 GitHub 从 Actions 页面下载。T-019 仍需小米真机安装确认后才勾选。
+- 2026-12-29 真机反馈与 0.2.1 修复：用户真机截图（`APP截图/`，未提交入库）显示 AI 设置为自定义 OpenAI 兼容接口、腾讯 TokenHub `hy4-flash`，能力探测（纯红图 + `report_color`）通过；实际图片/淘宝链接入库请求返回 HTTP 400：“The request parameter tools is invalid: function name or schema definition is malformed. Please check the tools definition.”。根因：0.2.0 的 13 个内置工具名含点号（如 `wardrobe.ingest`），不符合 OpenAI 函数名 `[A-Za-z0-9_-]{1,64}` 的字符约束，而探测工具 `report_color` 合法，所以能力探测通过、完整工具列表失败。修复：全部工具改为下划线命名（如 `wardrobe_ingest`、`family_list_members`、`weather_set_city`），同步系统提示、工具结果/错误提示、进度标签、注释与测试；`ToolSpec` 构造时强制校验函数名；`SkillRegistry` 对旧点号名保留只读别名，保证 0.2.0 已落库的撤销记录仍可解析到新处理器；版本升至 versionCode 2 / versionName 0.2.1。新增“所有内置工具出网名称合法且顶层 schema 为 object”“非法点号名被拒绝”“旧点号调用名仍可解析”回归测试。本地复验：50/50 项测试通过，LintDebug 0 error/10 warning，assembleDebug 成功；本地 APK 27,786,631 bytes，SHA-256 E3CB5797B5ABF3BB1618BBC29A36B28E3E9DB56C291593D98C26C94F98116629；与 0.2.0 本地包使用同一调试签名证书（SHA-256 f8581d50289ab92e14aae86d25018b68e73903c5fb49639f9a066f3341077870），可在已安装 0.2.0 本地包的手机上直接覆盖安装。修复后的真实模型调用是否被 TokenHub 接受，仍待用户安装 0.2.1 复测。
 
 ## 9. 开放问题
 
 - 已定：成员不预置，首次启动用传统表单添加第一位；可选身高、体重、尺码、偏好、避雷；“全家”可记忆且初始默认全家；P0 包含自然语言查询；去背景不进首轮；首轮不做语音/链接抓取/多件套装识别；实际 GitHub 仓库 `commonyyx/ClosetManager` 为用户创建的公开库（GitHub 上公开可见），API Key 仍只在 App 内输入。
-- 待用户提供：第一个真实验收使用的 AI 供应商/模型与 Key（只在 App 内输入）；30 件衣服 + 10 张购物截图的样本；小米 HyperOS 真机走查结果与固定调试签名 Secrets。
-- 待真机/真实模型验证：AI 识别字段准确率与自动入库阈值；自动入库的误判边界；CameraX 在小米上的权限与拍摄；通知/分享/小组件不在本轮；成员事实的结构化程度是否够用于后续个性化。
-- 已知未做/偏差：天气城市已支持“天气与城市”页面和对话中 `weather.set_city`（仅内置中国城市）；技能清单已声明 `dataScopes`，但只作为契约披露，未做运行时沙箱隔离；T-025 的真实模型评测尚未执行；Lint 仍有 10 条 warning（UseKtx 4、ModifierParameter 2、单色图标层 2、DataExtractionRules 1、ObsoleteSdkInt 1），无 error。
+- 待用户提供：30 件衣服 + 10 张购物截图的样本；在小米真机安装 0.2.1 后的复测反馈；固定调试签名 Secrets。（真实模型与 Key 已由用户在 App 内配置，Key 不进入仓库或聊天。）
+- 待真机/真实模型验证：0.2.1 下 `hy4-flash` 的完整工具调用、图片/链接入库、待确认、查询、事实与撤销；AI 识别字段准确率与自动入库阈值；自动入库的误判边界；CameraX 在小米上的权限与拍摄；通知/分享/小组件不在本轮；成员事实的结构化程度是否够用于后续个性化。
+- 已知未做/偏差：天气城市已支持“天气与城市”页面和对话中 `weather_set_city`（仅内置中国城市）；技能清单已声明 `dataScopes`，但只作为契约披露，未做运行时沙箱隔离；T-025 的真实模型完整流程与准确率评测尚未完成（0.2.1 待真机复测）；Lint 仍有 10 条 warning（UseKtx 4、ModifierParameter 2、单色图标层 2、DataExtractionRules 1、ObsoleteSdkInt 1），无 error。
 
 ## 10. 变更记录
 
@@ -279,3 +281,4 @@
 - 2026-12-29 补齐技能数据范围声明、对话中设置天气城市（仅内置城市）、Lint 联网版本检查配置，并新增相应自动测试。
 - 2026-12-29 增加主 Activity 启动冒烟测试并复验 47 项测试。
 - 2026-12-29 修正 GitHub 远程地址拼写、完成登录与首次推送；GitHub Actions 实跑 #1 成功并产出 `wardrobe-debug-apk` artifact；T-019 记为部分完成，待小米安装确认。
+- 2026-12-29 根据真机反馈将 13 个工具函数名由点号改为下划线并加强发送前校验；新增 3 项回归测试，复验 50/50 测试通过、Lint 0 error/10 warning；版本升至 0.2.1；修复待真机复测。

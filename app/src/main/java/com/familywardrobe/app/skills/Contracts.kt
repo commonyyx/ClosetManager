@@ -17,13 +17,31 @@ object ToolPolicy {
     const val ALWAYS_CONFIRM = "ALWAYS_CONFIRM"
 }
 
+/**
+ * OpenAI-compatible function tools only accept names matching [A-Za-z0-9_-]{1,64}.
+ * Some gateways (observed on Tencent TokenHub) reject the whole request with HTTP 400
+ * when a name contains other characters such as the dots we used before 0.2.1.
+ */
+object ToolNames {
+    private val PATTERN = Regex("^[a-zA-Z0-9_-]{1,64}$")
+
+    fun isValid(name: String): Boolean = PATTERN.matches(name)
+
+    /** Maps names persisted by 0.2.0 (e.g. "wardrobe.ingest") to the current wire-safe name. */
+    fun legacyAlias(name: String): String = name.replace('.', '_')
+}
+
 data class ToolSpec(
     val name: String,
     val description: String,
     val parameters: JsonObject,
     val effect: String = ToolEffect.READ,
     val policy: String = ToolPolicy.AUTO
-)
+) {
+    init {
+        require(ToolNames.isValid(name)) { "工具名不符合 OpenAI 函数名规范：$name" }
+    }
+}
 
 data class DashboardModuleSpec(
     val id: String,

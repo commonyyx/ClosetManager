@@ -1,7 +1,13 @@
 package com.familywardrobe.app.ai
 
 import com.familywardrobe.app.domain.ai.AiProviderConfig
+import com.familywardrobe.app.skills.SkillRegistry
 import com.familywardrobe.app.skills.ToolSpec
+import com.familywardrobe.app.skills.builtin.FamilySkill
+import com.familywardrobe.app.skills.builtin.OutfitSkill
+import com.familywardrobe.app.skills.builtin.OverviewSkill
+import com.familywardrobe.app.skills.builtin.WardrobeSkill
+import com.familywardrobe.app.skills.builtin.WearSkill
 import com.familywardrobe.app.skills.jsonSchema
 import com.familywardrobe.app.skills.stringProp
 import kotlinx.coroutines.runBlocking
@@ -70,7 +76,7 @@ class OpenAiCompatibleClientTest {
                             "id": "call_1",
                             "type": "function",
                             "function": {
-                              "name": "wardrobe.search",
+                              "name": "wardrobe_search",
                               "arguments": "{\"text\":\"厚外套\"}"
                             }
                           }]
@@ -81,7 +87,7 @@ class OpenAiCompatibleClientTest {
                 )
         )
         val tool = ToolSpec(
-            name = "wardrobe.search",
+            name = "wardrobe_search",
             description = "查衣橱",
             parameters = jsonSchema(properties = mapOf("text" to stringProp("关键词")))
         )
@@ -97,7 +103,7 @@ class OpenAiCompatibleClientTest {
         )
         assertEquals("找到了 2 件", response.text)
         assertEquals(1, response.toolCalls.size)
-        assertEquals("wardrobe.search", response.toolCalls.single().name)
+        assertEquals("wardrobe_search", response.toolCalls.single().name)
         assertEquals("{\"text\":\"厚外套\"}", response.toolCalls.single().arguments)
 
         val recorded = server.takeRequest(5, TimeUnit.SECONDS) ?: throw AssertionError("server received no request")
@@ -114,7 +120,7 @@ class OpenAiCompatibleClientTest {
                 .startsWith("data:image/jpeg;base64,")
         )
         val tools = body["tools"]!!.jsonArray
-        assertEquals("wardrobe.search", tools[0].jsonObject["function"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+        assertEquals("wardrobe_search", tools[0].jsonObject["function"]!!.jsonObject["name"]!!.jsonPrimitive.content)
         assertEquals("auto", body["tool_choice"]!!.jsonPrimitive.content)
     }
 
@@ -160,6 +166,46 @@ class OpenAiCompatibleClientTest {
         assertEquals("report_color", toolName)
         val content = body["messages"]!!.jsonArray.last().jsonObject["content"]!!.jsonArray
         assertTrue(content.any { it.jsonObject["type"]!!.jsonPrimitive.content == "image_url" })
+    }
+
+    @Test
+    fun everyBuiltInToolIsSentWithAValidOpenAiFunctionNameAndObjectSchema() = runBlocking {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json")
+                .setBody("""{"choices":[{"message":{"role":"assistant","content":"ok"}}]}""")
+        )
+        val registry = SkillRegistry(
+            listOf(FamilySkill(), WardrobeSkill(), OutfitSkill(), WearSkill(), OverviewSkill())
+        )
+        val tools = registry.activeToolSpecs(emptySet())
+        assertEquals(13, tools.size)
+        val response = client.complete(config, "sk-test", listOf(LlmMessage(role = "user", text = "hi")), tools)
+        assertEquals("ok", response.text)
+
+        val recorded = server.takeRequest(5, TimeUnit.SECONDS) ?: throw AssertionError("server received no request")
+        val body = Json.parseToJsonElement(recorded.body.readUtf8()).jsonObject
+        val wireTools = body["tools"]!!.jsonArray
+        assertEquals(tools.size, wireTools.size)
+        val names = wireTools.map { it.jsonObject["function"]!!.jsonObject["name"]!!.jsonPrimitive.content }
+        assertEquals(tools.map { it.name }, names)
+        val pattern = Regex("^[a-zA-Z0-9_-]{1,64}$")
+        wireTools.forEachIndexed { index, element ->
+            val tool = element.jsonObject
+            assertEquals("function", tool["type"]!!.jsonPrimitive.content)
+            val function = tool["function"]!!.jsonObject
+            val name = function["name"]!!.jsonPrimitive.content
+            assertTrue("invalid OpenAI function name: $name", pattern.matches(name))
+            assertFalse("function name must not contain a dot: $name", name.contains('.'))
+            assertTrue(function["description"]!!.jsonPrimitive.content.isNotBlank())
+            val parameters = function["parameters"]!!.jsonObject
+            assertEquals("object", parameters["type"]!!.jsonPrimitive.content)
+            val properties = parameters["properties"]!!.jsonObject
+            (parameters["required"] as? kotlinx.serialization.json.JsonArray)?.forEach { required ->
+                assertTrue(required.jsonPrimitive.content in properties)
+            }
+            assertTrue("tool $index ($name) must declare a schema", parameters.isNotEmpty())
+        }
+        assertEquals("auto", body["tool_choice"]!!.jsonPrimitive.content)
     }
 
     @Test

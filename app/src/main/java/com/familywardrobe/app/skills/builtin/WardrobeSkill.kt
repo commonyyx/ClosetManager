@@ -36,7 +36,7 @@ import kotlinx.serialization.json.put
 
 class WardrobeSkill : SkillPack {
     private val ingestSpec = ToolSpec(
-        name = "wardrobe.ingest",
+        name = "wardrobe_ingest",
         description = "把用户消息中的一张图片附件识别成一件衣物并入库。一次只处理一个 image 附件；attachmentId 必须来自当前用户消息的图片附件列表。必须根据图片填写 name/category/colors/seasons 等；不确定就不用填或写进 uncertainties。只有归属成员明确、名称/品类有效、confidence>=0.80、没有不确定项或重复嫌疑时才自动保存，否则工具会生成待确认卡并返回 needs_confirm。用户只发文本、没有图片时不要调用此工具。单张图只处理一个主单品。",
         parameters = jsonSchema(
             properties = mapOf(
@@ -63,7 +63,7 @@ class WardrobeSkill : SkillPack {
         policy = "WHEN_UNCERTAIN"
     )
     private val confirmCaptureSpec = ToolSpec(
-        name = "wardrobe.confirm_capture",
+        name = "wardrobe_confirm_capture",
         description = "用户回答了待确认卡上的问题后，用 captureId 和补充/修正后的字段把待确认图片正式入库。captureId 来自待确认卡或上下文实体引用。仍然缺少名称或归属成员时，不要调用，先问用户一个问题；如果还不能确认，继续询问。",
         parameters = jsonSchema(
             properties = mapOf(
@@ -86,7 +86,7 @@ class WardrobeSkill : SkillPack {
         policy = "WHEN_UNCERTAIN"
     )
     private val searchSpec = ToolSpec(
-        name = "wardrobe.search",
+        name = "wardrobe_search",
         description = "按条件查询家庭成员的有效衣橱，返回数据库里的准确数量、单品列表和摘要。用户问“有什么/多少件/在哪/上周穿过什么”等事实时必须调用此工具，不能凭记忆回答。当前视角是具体成员时默认只查该成员；includeAllMembers=true 查全家；memberId 指定成员。厚外套可映射为 category=OUTERWEAR + warmthMin=4；位置关键字用 location。",
         parameters = jsonSchema(
             properties = mapOf(
@@ -108,7 +108,7 @@ class WardrobeSkill : SkillPack {
         )
     )
     private val getItemSpec = ToolSpec(
-        name = "wardrobe.get_item",
+        name = "wardrobe_get_item",
         description = "读取单件衣物的完整信息；当用户说“这件”时，可从上下文的实体引用里取 itemId。",
         parameters = jsonSchema(
             properties = mapOf("itemId" to stringProp("衣物 id")),
@@ -285,7 +285,7 @@ class WardrobeSkill : SkillPack {
                 put("confidence", JsonPrimitive(draft.confidence))
                 put("name", JsonPrimitive(draft.name))
                 put("memberId", member?.id?.let { JsonPrimitive(it) } ?: JsonPrimitive(null as String?))
-                put("note", JsonPrimitive("不要写 Item；等用户回答或点卡片确认后再调用 wardrobe.confirm_capture。只需问一个问题。"))
+                put("note", JsonPrimitive("不要写 Item；等用户回答或点卡片确认后再调用 wardrobe_confirm_capture。只需问一个问题。"))
             }.toModelString()
             return ToolExecutionResult(
                 modelContent = model,
@@ -424,7 +424,7 @@ class WardrobeSkill : SkillPack {
             val targetMemberId: String? = when {
                 requestedMemberId != null -> {
                     val found = activeMembers.firstOrNull { it.id == requestedMemberId }
-                        ?: return badRequest("MEMBER_NOT_FOUND", "没有找到成员 $requestedMemberId，请先调用 family.list_members")
+                        ?: return badRequest("MEMBER_NOT_FOUND", "没有找到成员 $requestedMemberId，请先调用 family_list_members")
                     found.id
                 }
                 includeAll -> null

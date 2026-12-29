@@ -25,12 +25,12 @@ import kotlinx.serialization.json.putJsonArray
 
 class FamilySkill : SkillPack {
     private val listSpec = ToolSpec(
-        name = "family.list_members",
+        name = "family_list_members",
         description = "列出当前有效（未归档）的家庭成员及其结构资料。需要成员 id 或姓名时先调用。",
         parameters = jsonSchema(emptyMap())
     )
     private val getSpec = ToolSpec(
-        name = "family.get_member",
+        name = "family_get_member",
         description = "读取某位成员的完整档案：身高体重、尺码、偏好、避雷，以及从对话记下的事实。",
         parameters = jsonSchema(
             properties = mapOf("memberId" to stringProp("成员 id")),
@@ -38,7 +38,7 @@ class FamilySkill : SkillPack {
         )
     )
     private val rememberSpec = ToolSpec(
-        name = "family.remember_fact",
+        name = "family_remember_fact",
         description = "当用户在对话中明确说出某位成员的额外偏好、避雷、习惯或其他资料时，记录下来。只记录明确陈述，不推断；memberId 必须来自已查询到的成员。相同类别+键会更新旧值。",
         parameters = jsonSchema(
             properties = mapOf(
@@ -133,7 +133,7 @@ class FamilySkill : SkillPack {
             val memberId = arguments.optString("memberId") ?: return error("MISSING_MEMBER_ID", "缺少成员 id")
             val member = context.services.members.getMember(memberId)
                 ?.takeIf { it.archivedAt == null }
-                ?: return error("MEMBER_NOT_FOUND", "没有找到这位有效成员，请先调用 family.list_members")
+                ?: return error("MEMBER_NOT_FOUND", "没有找到这位有效成员，请先调用 family_list_members")
             val category = arguments.optString("category")?.uppercase()
                 ?: return error("MISSING_CATEGORY", "缺少事实类别")
             if (category !in FactCategory.set) return error("INVALID_CATEGORY", "未知的事实类别")

@@ -21,7 +21,8 @@ class SkillRegistry(skills: List<SkillPack>) {
         activeSkills(disabledSkillIds).flatMap { it.manifest.tools }
 
     fun handler(toolName: String, disabledSkillIds: Set<String>): ToolHandler? {
-        val handler = handlers[toolName] ?: return null
+        // Old 0.2.0 invocations stored dotted names; keep undo cards working after the rename.
+        val handler = handlers[toolName] ?: handlers[ToolNames.legacyAlias(toolName)] ?: return null
         return handler.takeIf { it.skillId !in disabledSkillIds }
     }
 

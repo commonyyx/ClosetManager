@@ -21,8 +21,8 @@ import kotlinx.serialization.json.put
 
 class WearSkill : SkillPack {
     private val acceptSpec = ToolSpec(
-        name = "wear.accept",
-        description = "用户明确表示今天已经穿了某套搭配时，记录穿着并增加衣物穿着次数。只有明确确认“就这套/今天穿这套/已经穿了”才调用，不能因为用户只是请求推荐就调用。itemIds 必须来自之前的 outfit.suggest 结果或用户明确指定的已有单品；memberId 不填则使用当前具体成员视角。",
+        name = "wear_accept",
+        description = "用户明确表示今天已经穿了某套搭配时，记录穿着并增加衣物穿着次数。只有明确确认“就这套/今天穿这套/已经穿了”才调用，不能因为用户只是请求推荐就调用。itemIds 必须来自之前的 outfit_suggest 结果或用户明确指定的已有单品；memberId 不填则使用当前具体成员视角。",
         parameters = jsonSchema(
             properties = mapOf(
                 "memberId" to stringProp("成员 id；不填则用当前具体成员视角"),
@@ -34,7 +34,7 @@ class WearSkill : SkillPack {
         policy = "AUTO"
     )
     private val feedbackSpec = ToolSpec(
-        name = "wear.feedback",
+        name = "wear_feedback",
         description = "用户对刚推荐的一套给出不合适反馈时记录：换一套=REJECTED，太热=TOO_HOT，太冷=TOO_COLD，不合适/不喜欢=NOT_SUITABLE。不写穿着记录；反馈会用于后续推荐。",
         parameters = jsonSchema(
             properties = mapOf(
@@ -64,7 +64,7 @@ class WearSkill : SkillPack {
         override val spec = acceptSpec
         override suspend fun execute(context: ToolContext, arguments: JsonObject): ToolExecutionResult {
             val itemIds = arguments.optStringList("itemIds")
-            if (itemIds.isEmpty()) return error("MISSING_ITEM_IDS", "缺少这套搭配的 itemIds，请先调用 outfit.suggest 或询问用户")
+            if (itemIds.isEmpty()) return error("MISSING_ITEM_IDS", "缺少这套搭配的 itemIds，请先调用 outfit_suggest 或询问用户")
             val member = resolveMember(context, arguments.optString("memberId"))
                 ?: return error("NEEDS_MEMBER", "不确定是家里哪位成员穿的；当前视角是全家，请先确认成员")
             val weatherJson = context.services.currentOutfitWeatherJson()
@@ -124,7 +124,7 @@ class WearSkill : SkillPack {
                 put("memberId", JsonPrimitive(member.id))
                 put("outfitId", JsonPrimitive(result))
                 put("feedback", JsonPrimitive(feedback))
-                put("note", JsonPrimitive("反馈已保存；没有写入 WearLog。若用户想换一套，请再调用 outfit.suggest 并排除当前单品。"))
+                put("note", JsonPrimitive("反馈已保存；没有写入 WearLog。若用户想换一套，请再调用 outfit_suggest 并排除当前单品。"))
             }.toModelString()
             return ToolExecutionResult(
                 modelContent = model,

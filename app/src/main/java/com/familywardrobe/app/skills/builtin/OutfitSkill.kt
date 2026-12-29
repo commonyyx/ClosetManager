@@ -27,8 +27,8 @@ import kotlinx.serialization.json.put
 
 class OutfitSkill : SkillPack {
     private val suggestSpec = ToolSpec(
-        name = "outfit.suggest",
-        description = "根据衣橱真实单品、当前天气缓存、季节、近期穿着和反馈生成今日搭配。用户问“今天穿什么/换一套/给谁搭一套”时调用。memberId 可指定成员；不指定时使用当前视角，当前视角是“全家”时返回每位有效成员的建议。单品必须来自本工具结果，不能自己编。只有用户明确表示已经穿上时才调用 wear.accept；不要因为推荐了某套就调用 wear.accept。",
+        name = "outfit_suggest",
+        description = "根据衣橱真实单品、当前天气缓存、季节、近期穿着和反馈生成今日搭配。用户问“今天穿什么/换一套/给谁搭一套”时调用。memberId 可指定成员；不指定时使用当前视角，当前视角是“全家”时返回每位有效成员的建议。单品必须来自本工具结果，不能自己编。只有用户明确表示已经穿上时才调用 wear_accept；不要因为推荐了某套就调用 wear_accept。",
         parameters = jsonSchema(
             properties = mapOf(
                 "memberId" to stringProp("指定成员 id；不填则用当前视角"),
@@ -37,7 +37,7 @@ class OutfitSkill : SkillPack {
         )
     )
     private val setCitySpec = ToolSpec(
-        name = "weather.set_city",
+        name = "weather_set_city",
         description = "当用户明确说自己所在的城市，或说想看某个城市的天气/穿搭天气时，把天气城市设为内置城市列表中的城市（例如“我在杭州”“看看上海天气”）。只支持内置的中国城市名，找不到时请让用户到“天气与城市”页面手动选择。设置后天气会自动刷新；不要编造温度，等看板和天气工具给出数据。",
         parameters = jsonSchema(
             properties = mapOf("cityName" to stringProp("城市名称，如“杭州”或“杭州市”")),
@@ -81,7 +81,7 @@ class OutfitSkill : SkillPack {
                 requestedId != null -> listOfNotNull(active.firstOrNull { it.id == requestedId || it.name == requestedId })
                     .ifEmpty {
                         return ToolExecutionResult(
-                            modelContent = "没有找到成员 $requestedId，请先调用 family.list_members。",
+                            modelContent = "没有找到成员 $requestedId，请先调用 family_list_members。",
                             errorCode = "MEMBER_NOT_FOUND",
                             ok = false
                         )
@@ -167,7 +167,7 @@ class OutfitSkill : SkillPack {
             val model = buildJsonObject {
                 put("scope", JsonPrimitive(if (targets.size > 1) "全家" else targets.first().name))
                 put("suggestions", suggestionsJson)
-                put("note", JsonPrimitive("只能转述/解释这里出现的单品，数量和 id 以结果为准。用户如果只是问推荐，不要调用 wear.accept。"))
+                put("note", JsonPrimitive("只能转述/解释这里出现的单品，数量和 id 以结果为准。用户如果只是问推荐，不要调用 wear_accept。"))
             }.toModelString()
             return ToolExecutionResult(
                 modelContent = model,

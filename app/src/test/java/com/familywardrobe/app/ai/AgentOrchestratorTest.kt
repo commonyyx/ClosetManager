@@ -97,7 +97,7 @@ class AgentOrchestratorTest {
             mutableListOf(
                 LlmResponse(
                     text = null,
-                    toolCalls = listOf(LlmToolCall("call_1", "wardrobe.ingest", args))
+                    toolCalls = listOf(LlmToolCall("call_1", "wardrobe_ingest", args))
                 ),
                 LlmResponse(text = "已经帮你放进女儿的衣橱了，点卡片可以撤销。", toolCalls = emptyList())
             )
@@ -133,7 +133,7 @@ class AgentOrchestratorTest {
         assertEquals("uploads/agent-test.jpg", capture.mediaUri)
 
         val invocation = db.toolInvocationDao().observeAll().first().single()
-        assertEquals("wardrobe.ingest", invocation.toolName)
+        assertEquals("wardrobe_ingest", invocation.toolName)
         assertEquals(ToolStatus.OK, invocation.status)
         assertTrue(invocation.undoJson!!.contains("ingest"))
 
@@ -150,7 +150,7 @@ class AgentOrchestratorTest {
         assertTrue(fake.calls[1].last().text!!.contains("saved"))
         assertTrue(fake.calls[0].last().images.isNotEmpty())
         assertEquals(1, fake.calls[0].last().images.size)
-        assertTrue(fake.toolSpecsSeen.first().any { it.name == "wardrobe.ingest" })
+        assertTrue(fake.toolSpecsSeen.first().any { it.name == "wardrobe_ingest" })
 
         assertTrue(runtime.undo(invocation.id))
         assertEquals(0, db.itemDao().observeInWardrobe().first().size)
@@ -165,7 +165,7 @@ class AgentOrchestratorTest {
                 listOf(
                     LlmToolCall(
                         "call_2",
-                        "family.remember_fact",
+                        "family_remember_fact",
                         """{"memberId":"${member.id}","category":"PREFERENCE","key":"领型","value":"不喜欢高领"}"""
                     )
                 )
@@ -179,7 +179,7 @@ class AgentOrchestratorTest {
         assertEquals("DIALOG", facts.single().source)
         assertEquals(factTurn.userMessage.id, facts.single().sourceMessageId)
         assertTrue(ConversationRepository.decodeCards(factTurn.assistantMessage.cardsJson).single() is FactReceiptCard)
-        val factInvocation = db.toolInvocationDao().observeAll().first().first { it.toolName == "family.remember_fact" }
+        val factInvocation = db.toolInvocationDao().observeAll().first().first { it.toolName == "family_remember_fact" }
         assertEquals(ToolStatus.OK, factInvocation.status)
         assertTrue(runtime.undo(factInvocation.id))
         assertTrue(db.memberFactDao().getByMember(member.id).isEmpty())
@@ -190,7 +190,7 @@ class AgentOrchestratorTest {
         fake.enqueue(
             LlmResponse(
                 null,
-                listOf(LlmToolCall("call_3", "weather.set_city", """{"cityName":"杭州市"}"""))
+                listOf(LlmToolCall("call_3", "weather_set_city", """{"cityName":"杭州市"}"""))
             )
         )
         fake.enqueue(LlmResponse("天气城市改成杭州了。", emptyList()))
@@ -198,7 +198,7 @@ class AgentOrchestratorTest {
         assertEquals("杭州", prefs.prefs.first().weatherCity?.name)
         val infoCards = ConversationRepository.decodeCards(weatherTurn.assistantMessage.cardsJson).filterIsInstance<InfoCard>()
         assertTrue(infoCards.any { it.title.contains("杭州") })
-        val cityInvocation = db.toolInvocationDao().observeAll().first().first { it.toolName == "weather.set_city" }
+        val cityInvocation = db.toolInvocationDao().observeAll().first().first { it.toolName == "weather_set_city" }
         assertEquals(ToolStatus.OK, cityInvocation.status)
     }
 
