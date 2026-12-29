@@ -75,7 +75,9 @@ class OpenAiCompatibleClient(
         http.newCall(request).execute().use { response ->
             val responseText = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                throw mapHttpError(response.code, responseText)
+                // Some gateways echo the submitted credential in their error text; never surface it to the UI.
+                val safeText = responseText.replace(apiKey.trim(), "***")
+                throw mapHttpError(response.code, safeText)
             }
             parseCompletion(responseText)
         }

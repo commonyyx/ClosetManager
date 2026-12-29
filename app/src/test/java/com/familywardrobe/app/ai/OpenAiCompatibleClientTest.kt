@@ -288,6 +288,27 @@ class OpenAiCompatibleClientTest {
     }
 
     @Test
+    fun providerErrorEchoingTheApiKeyIsRedacted() = runBlocking {
+        server.enqueue(
+            MockResponse().setResponseCode(400)
+                .setBody("""{"error":{"message":"invalid credential sk-secret-value for request"}}""")
+        )
+        try {
+            client.complete(
+                config,
+                "sk-secret-value",
+                listOf(LlmMessage(role = "user", text = "hi")),
+                emptyList()
+            )
+            throw AssertionError("expected AiException")
+        } catch (e: AiException) {
+            assertEquals("BAD_REQUEST", e.code)
+            assertFalse("provider error must not echo the API key", e.message!!.contains("sk-secret-value"))
+            assertTrue(e.message!!.contains("***"))
+        }
+    }
+
+    @Test
     fun providerConfigMustBeHttpsAndPointToTheApiRoot() {
         assertTrue(providerConfigError(AiProviderConfig(baseUrl = "http://example.com/v1", model = "m"))!!.contains("HTTPS"))
         assertTrue(providerConfigError(AiProviderConfig(baseUrl = "https://example.com/v1/chat/completions", model = "m"))!!.contains("/chat/completions"))
