@@ -19,6 +19,7 @@ secrets/
 
 # Local tooling
 .tools/
+artifacts/
 
 # OS
 .DS_Store
