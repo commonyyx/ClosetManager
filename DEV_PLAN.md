@@ -4,7 +4,7 @@
 > 本文件放在仓库根目录：DEV_PLAN.md
 > 新想法先写进「想法收件箱」；完成一项就改成 `[x]` 并补日期。
 > 最后更新：2026-12-29
-> 当前阶段：M1 第一轮已实现：本地编译、39 项测试与 Lint 通过，debug APK 已产出；待 GitHub Actions、真实 AI Key 与小米真机验收
+> 当前阶段：M1 第一轮已实现：本地编译、46 项测试与 Lint 通过，debug APK 已产出；待 GitHub Actions、真实 AI Key 与小米真机验收
 
 ## 0. 当前状态
 
@@ -254,16 +254,18 @@
 - 2026-12-29 完成初始开发规划。
 - 2026-12-29 记录更正：此前只在聊天中给出未编译的源码片段，从未写入工作区；原“生成骨架”不成立，T-001/T-002 回到未开始。
 - 2026-12-29 确认第一轮方向：看板为主场、对话框主要做 AI 输入；传统表单/详情页与 AI 融合；技能同时提供 AI 工具和看板模块；成员档案支持结构资料与带来源的开放事实；洞察由规则计算。计划落盘并开始重建工程。
-- 2026-12-29 首轮代码基线落地：工程/CI 工作流、Room v0.2 与 schema、技能/卡片/看板模块运行时、成员表单与开放事实、BYOK/Keystore/Agent 循环、AI 入库/查询/撤销、今日规则搭配、反馈、天气缓存、概览/结构/闲置/高龄洞察、CameraX/Photo Picker/分享入口、手动兜底页面、本地搜索和桌面图标已实现。仓库外临时 JDK 21 + Gradle 9.6.0 + Android SDK 37.1 下 Kotlin/Room 编译通过；最终本地验证：39 项 JVM/Robolectric 测试全部通过（0 失败），LintDebug 0 error（21 条 warning），assembleDebug 成功，APK 28,496,459 bytes（约 27.2 MiB；本地临时 debug 签名，仅作冒烟）。
-- 2026-12-29 本地验证注意：项目目录含中文时，Windows 上 Gradle 测试 worker 的 classpath 参数文件出现乱码导致 `ClassNotFoundException`；在 ASCII 虚拟盘路径下测试全部通过，CI 的 Linux 路径为 ASCII。Lint 在本机联网检查依赖版本时长时间等待，使用 `--offline` 完成验证；CI 环境联网执行同一 Lint 任务。这些不改变仓库交付物。
+- 2026-12-29 首轮代码基线落地：工程/CI 工作流、Room v0.2 与 schema、技能/卡片/看板模块运行时、成员表单与开放事实、BYOK/Keystore/Agent 循环、AI 入库/查询/撤销、今日规则搭配、反馈、天气缓存、概览/结构/闲置/高龄洞察、CameraX/Photo Picker/分享入口、手动兜底页面、本地搜索和桌面图标已实现。仓库外临时 JDK 21 + Gradle 9.6.0 + Android SDK 37.1 下 Kotlin/Room 编译通过；当轮本地验证：39 项 JVM/Robolectric 测试全部通过（0 失败），LintDebug 0 error（21 条 warning），assembleDebug 成功，APK 28,496,459 bytes（约 27.2 MiB；本地临时 debug 签名，仅作冒烟）。
+- 2026-12-29 本地验证注意：项目目录含中文时，Windows 上 Gradle 测试 worker 的 classpath 参数文件出现乱码导致 `ClassNotFoundException`；在 ASCII 虚拟盘路径下测试全部通过，CI 的 Linux 路径为 ASCII。Lint 的版本新鲜度告警已关闭；本机联网分析仍会访问 Google Maven 元数据，联网与 `--offline` 模式均已验证通过；CI 工作流为相关网络等待设置了超时。这些不改变仓库交付物。
 - 2026-12-29 待外部完成：GitHub 仓库/推送/Actions 实跑（T-019）；真实视觉+工具调用 Key 与衣物/截图样本（T-025、M0-3）；小米 HyperOS 真机安装与交互走查（T-018）；稳定调试签名 Secrets；T-025 完整评测后校准自动入库阈值。
+- 2026-12-29 补齐桌面图标；当轮本地验证为 39/39 测试通过、LintDebug 0 error/21 warning、debug APK 构建成功。
+- 2026-12-29 补齐实现缺口：技能清单增加 `dataScopes` 声明；新增 `weather.set_city` 使对话可设置内置天气城市并接入系统提示；Lint 禁用联网的依赖版本新鲜度检查（正确性/安全检查仍开启）；新增 SkillRegistryTest、WeatherRepositoryTest，并扩展 Agent 测试覆盖事实记录/撤销与天气城市设置。最终本地复验：46/46 项测试通过，LintDebug 0 error/10 warning，assembleDebug 成功，APK 28,496,459 bytes。
 
 ## 9. 开放问题
 
 - 已定：成员不预置，首次启动用传统表单添加第一位；可选身高、体重、尺码、偏好、避雷；“全家”可记忆且初始默认全家；P0 包含自然语言查询；去背景不进首轮；首轮不做语音/链接抓取/多件套装识别；GitHub 仓库暂按 private 处理。
 - 待用户提供：第一个真实验收使用的 AI 供应商/模型与 Key（只在 App 内输入）；30 件衣服 + 10 张购物截图的样本；GitHub 空仓库地址、推送认证与固定调试签名 Secrets。
 - 待真机/真实模型验证：AI 识别字段准确率与自动入库阈值；自动入库的误判边界；CameraX 在小米上的权限与拍摄；通知/分享/小组件不在本轮；成员事实的结构化程度是否够用于后续个性化。
-- 已知未做/偏差：天气城市目前通过“天气与城市”普通页面选择，尚未接入对话中设城市；技能清单尚未加细粒度的数据范围声明；T-025 的真实模型评测尚未执行；Lint 仍有 21 条 warning（多为依赖版本提示、UseKtx、单色图标层等），无 error。
+- 已知未做/偏差：天气城市已支持“天气与城市”页面和对话中 `weather.set_city`（仅内置中国城市）；技能清单已声明 `dataScopes`，但只作为契约披露，未做运行时沙箱隔离；T-025 的真实模型评测尚未执行；Lint 仍有 10 条 warning（UseKtx 4、ModifierParameter 2、单色图标层 2、DataExtractionRules 1、ObsoleteSdkInt 1），无 error。
 
 ## 10. 变更记录
 
@@ -271,4 +273,5 @@
 - 2026-12-29 增加 APP 名/包名、HyperOS 4.0.2.0、GitHub Actions 云端构建、成员开放设置、记住上次视角。
 - 2026-12-29 修订 D-005 并新增 D-016～D-019；数据模型升级 v0.2；新增 T-020～T-025；记录参考会话未落盘代码的更正；明确工程基线重建与验收顺序。
 - 2026-12-29 首轮实现落地并记录本地验证结果；未完成的云端、真实模型和真机项保留为部分完成/未完成，不提前标完成。
-- 2026-12-29 补齐桌面图标；最终本地验证为 39/39 测试通过、LintDebug 0 error/21 warning、debug APK 构建成功。
+- 2026-12-29 补齐桌面图标；当轮本地验证为 39/39 测试通过、LintDebug 0 error/21 warning、debug APK 构建成功。
+- 2026-12-29 补齐技能数据范围声明、对话中设置天气城市（仅内置城市）、Lint 联网版本检查配置，并新增相应自动测试。

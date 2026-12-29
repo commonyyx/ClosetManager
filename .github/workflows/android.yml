@@ -53,6 +53,10 @@ jobs:
 
       - name: Unit tests, lint and debug APK
         run: ./gradlew testDebugUnitTest lintDebug assembleDebug --stacktrace --console=plain
+        env:
+          # Lint may still probe Maven metadata for dependency advisories. Bound those
+          # URLConnection waits so CI reports instead of hanging on a slow network.
+          JAVA_TOOL_OPTIONS: "-Dsun.net.client.defaultConnectTimeout=10000 -Dsun.net.client.defaultReadTimeout=30000"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

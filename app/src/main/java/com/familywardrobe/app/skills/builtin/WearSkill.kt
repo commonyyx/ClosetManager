@@ -53,7 +53,8 @@ class WearSkill : SkillPack {
         name = "穿着与反馈",
         description = "记录已经发生的穿着和对搭配的反馈，让下次推荐更合适。",
         examples = listOf("就这套", "今天穿了这套", "这套太热了", "换一套"),
-        tools = listOf(acceptSpec, feedbackSpec)
+        tools = listOf(acceptSpec, feedbackSpec),
+        dataScopes = listOf("members", "items", "outfits", "wear_logs", "preferences", "weather_cache")
     )
 
     override fun handlers(): List<ToolHandler> = listOf(AcceptHandler(), FeedbackHandler())

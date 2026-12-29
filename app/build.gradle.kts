@@ -68,6 +68,18 @@ android {
         unitTests.isIncludeAndroidResources = true
     }
 
+    lint {
+        abortOnError = true
+        checkReleaseBuilds = false
+        // Version-freshness checks contact Maven and are noisy for intentionally pinned,
+        // CI-verified versions. Correctness/security lint checks stay enabled.
+        disable += setOf(
+            "GradleDependency",
+            "AndroidGradlePluginVersion",
+            "NewerVersionAvailable"
+        )
+    }
+
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }

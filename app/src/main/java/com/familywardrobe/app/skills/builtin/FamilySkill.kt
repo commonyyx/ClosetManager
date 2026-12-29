@@ -59,6 +59,7 @@ class FamilySkill : SkillPack {
         description = "读取成员资料，记录用户明确说出的偏好、避雷和习惯。",
         examples = listOf("女儿不喜欢高领", "爸爸上班要穿正式一点", "我比较怕冷"),
         tools = listOf(listSpec, getSpec, rememberSpec),
+        dataScopes = listOf("members", "member_facts", "preferences"),
         dashboardModules = listOf(
             DashboardModuleSpec("family_chips", "成员切换", 5, "顶部成员 Chips 与成员详情入口")
         )

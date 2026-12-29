@@ -39,6 +39,12 @@ data class SkillManifest(
     val examples: List<String>,
     val tools: List<ToolSpec>,
     val dashboardModules: List<DashboardModuleSpec> = emptyList(),
+    /**
+     * Data domains this skill reads or writes, e.g. "items", "member_facts", "preferences".
+     * First-round skills are trusted built-ins; the list is a declared contract, not a sandbox
+     * for arbitrary downloaded code (which is intentionally unsupported).
+     */
+    val dataScopes: List<String> = emptyList(),
     val canDisable: Boolean = true
 )
 

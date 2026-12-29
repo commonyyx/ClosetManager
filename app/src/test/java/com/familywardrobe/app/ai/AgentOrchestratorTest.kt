@@ -15,7 +15,9 @@ import com.familywardrobe.app.domain.ai.AiCapabilityResult
 import com.familywardrobe.app.domain.ai.AiProviderConfig
 import com.familywardrobe.app.domain.insight.InsightEngine
 import com.familywardrobe.app.domain.model.CaptureStatus
+import com.familywardrobe.app.domain.model.FactReceiptCard
 import com.familywardrobe.app.domain.model.IngestReceiptCard
+import com.familywardrobe.app.domain.model.InfoCard
 import com.familywardrobe.app.domain.model.MemberDraft
 import com.familywardrobe.app.domain.model.MessageAttachment
 import com.familywardrobe.app.domain.model.MessageRole
@@ -25,6 +27,8 @@ import com.familywardrobe.app.domain.outfit.OutfitEngine
 import com.familywardrobe.app.services.AppServices
 import com.familywardrobe.app.skills.SkillRegistry
 import com.familywardrobe.app.skills.ToolRuntime
+import com.familywardrobe.app.skills.builtin.FamilySkill
+import com.familywardrobe.app.skills.builtin.OutfitSkill
 import com.familywardrobe.app.skills.builtin.WardrobeSkill
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -98,7 +102,7 @@ class AgentOrchestratorTest {
                 LlmResponse(text = "已经帮你放进女儿的衣橱了，点卡片可以撤销。", toolCalls = emptyList())
             )
         )
-        val registry = SkillRegistry(listOf(WardrobeSkill()))
+        val registry = SkillRegistry(listOf(WardrobeSkill(), FamilySkill(), OutfitSkill()))
         val runtime = ToolRuntime(registry, services)
         val agent = AgentOrchestrator(
             services = services,
@@ -153,6 +157,49 @@ class AgentOrchestratorTest {
         assertEquals(CaptureStatus.NEEDS_CONFIRM, db.captureDao().getById(capture.id)?.status)
         assertEquals(ToolStatus.UNDONE, db.toolInvocationDao().getById(invocation.id)?.status)
         assertFalse(runtime.undo(invocation.id))
+
+        // A second turn records an explicit member fact and can undo it.
+        fake.enqueue(
+            LlmResponse(
+                null,
+                listOf(
+                    LlmToolCall(
+                        "call_2",
+                        "family.remember_fact",
+                        """{"memberId":"${member.id}","category":"PREFERENCE","key":"领型","value":"不喜欢高领"}"""
+                    )
+                )
+            )
+        )
+        fake.enqueue(LlmResponse("记好了，女儿的偏好里多了一条。", emptyList()))
+        val factTurn = agent.sendMessage("女儿不喜欢高领", emptyList())
+        val facts = db.memberFactDao().getByMember(member.id)
+        assertEquals(1, facts.size)
+        assertEquals("不喜欢高领", facts.single().value)
+        assertEquals("DIALOG", facts.single().source)
+        assertEquals(factTurn.userMessage.id, facts.single().sourceMessageId)
+        assertTrue(ConversationRepository.decodeCards(factTurn.assistantMessage.cardsJson).single() is FactReceiptCard)
+        val factInvocation = db.toolInvocationDao().observeAll().first().first { it.toolName == "family.remember_fact" }
+        assertEquals(ToolStatus.OK, factInvocation.status)
+        assertTrue(runtime.undo(factInvocation.id))
+        assertTrue(db.memberFactDao().getByMember(member.id).isEmpty())
+        assertEquals(ToolStatus.UNDONE, db.toolInvocationDao().getById(factInvocation.id)?.status)
+        assertFalse(runtime.undo(factInvocation.id))
+
+        // A natural-language city mention updates the preference; it never invents a temperature.
+        fake.enqueue(
+            LlmResponse(
+                null,
+                listOf(LlmToolCall("call_3", "weather.set_city", """{"cityName":"杭州市"}"""))
+            )
+        )
+        fake.enqueue(LlmResponse("天气城市改成杭州了。", emptyList()))
+        val weatherTurn = agent.sendMessage("我在杭州", emptyList())
+        assertEquals("杭州", prefs.prefs.first().weatherCity?.name)
+        val infoCards = ConversationRepository.decodeCards(weatherTurn.assistantMessage.cardsJson).filterIsInstance<InfoCard>()
+        assertTrue(infoCards.any { it.title.contains("杭州") })
+        val cityInvocation = db.toolInvocationDao().observeAll().first().first { it.toolName == "weather.set_city" }
+        assertEquals(ToolStatus.OK, cityInvocation.status)
     }
 
     private class FakeLlmClient(
@@ -160,6 +207,10 @@ class AgentOrchestratorTest {
     ) : LlmClient {
         val calls = mutableListOf<List<LlmMessage>>()
         val toolSpecsSeen = mutableListOf<List<com.familywardrobe.app.skills.ToolSpec>>()
+
+        fun enqueue(response: LlmResponse) {
+            responses += response
+        }
 
         override suspend fun complete(
             config: AiProviderConfig,

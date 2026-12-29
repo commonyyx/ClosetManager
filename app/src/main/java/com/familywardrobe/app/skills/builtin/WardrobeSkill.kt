@@ -122,6 +122,7 @@ class WardrobeSkill : SkillPack {
         description = "把照片/截图识别成衣物并入库，查询真实库存，读取单品详情。",
         examples = listOf("女儿有什么厚外套", "这件放哪了", "给女儿记一件新毛衣", "上周穿过什么"),
         tools = listOf(ingestSpec, confirmCaptureSpec, searchSpec, getItemSpec),
+        dataScopes = listOf("members", "items", "item_photos", "captures", "preferences"),
         dashboardModules = listOf(
             DashboardModuleSpec("pending_review", "待确认", 20, "需要用户确认或修正的 AI 入库"),
             DashboardModuleSpec("recent_items", "最近入库", 40, "最近添加的衣物")

@@ -44,6 +44,7 @@ class OverviewSkill : SkillPack {
         description = "汇总衣橱数量、品类构成、闲置与结构建议，所有结论来自本地数据和规则。",
         examples = listOf("全家有多少件衣服", "我有什么厚外套", "衣橱里缺什么", "哪些衣服很久没穿了"),
         tools = listOf(summarySpec, insightsSpec),
+        dataScopes = listOf("members", "items", "outfits", "preferences", "weather_cache"),
         dashboardModules = listOf(
             DashboardModuleSpec("insights", "衣橱洞察", 30, "结构、闲置与高龄更新建议"),
             DashboardModuleSpec("wardrobe_overview", "衣橱数据", 50, "总件数、品类分布与 30 天未穿")
