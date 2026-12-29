@@ -162,7 +162,7 @@
   - 状态：已实现并通过本地编译与 Room/Robolectric 测试；schema JSON 已导出（2026-12-29）；首版 v1 无迁移
   - 验收：Member/Item/ItemPhoto/Outfit/OutfitItem/WearLog/WearLogItem/Capture/ChatMessage/ToolInvocation/MemberFact 表结构；含 memberId；v1 可建库；导出 schema；状态/枚举冻结
 - [x] T-019 GitHub Actions 云端构建
-  - 状态：已推送 `main`，Actions 运行 #1（17bd285）、#2（266a59e，文档提交）与 #3（56c690b，工具名修复）全部步骤成功，产出 artifact `wardrobe-debug-apk`；用户已在小米真机安装 debug APK 并测试 AI 输入（2026-12-29）；云端 artifact 匿名下载受 GitHub 401 限制，需登录后下载
+  - 状态：已推送 `main`，Actions 运行 #1（17bd285）、#2（266a59e，文档提交）、#3（56c690b，工具名修复）、#4（c03386d，文档提交）与 #5（76bf175，0.2.2 协议加固）全部步骤成功，产出 artifact `wardrobe-debug-apk`；用户已在小米真机安装 debug APK 并测试 AI 输入（2026-12-29）；云端 artifact 匿名下载受 GitHub 401 限制，需登录后下载
   - 验收：push 后自动产出 `app-debug.apk` artifact；小米可安装
 - [~] T-003 成员管理
   - 验收：首次启动用传统表单添加第一位；不预置；增删改归档；关系快捷名；身高/体重/尺码/偏好/避雷可选填写并可在成员详情编辑；成员详情展示来自对话的 MemberFact（带来源、可编辑删除、可撤销）
@@ -265,6 +265,7 @@
 - 2026-12-29 真机反馈与 0.2.1 修复：用户真机截图（`APP截图/`，未提交入库）显示 AI 设置为自定义 OpenAI 兼容接口、腾讯 TokenHub `hy4-flash`，能力探测（纯红图 + `report_color`）通过；实际图片/淘宝链接入库请求返回 HTTP 400：“The request parameter tools is invalid: function name or schema definition is malformed. Please check the tools definition.”。根因：0.2.0 的 13 个内置工具名含点号（如 `wardrobe.ingest`），不符合 OpenAI 函数名 `[A-Za-z0-9_-]{1,64}` 的字符约束，而探测工具 `report_color` 合法，所以能力探测通过、完整工具列表失败。修复：全部工具改为下划线命名（如 `wardrobe_ingest`、`family_list_members`、`weather_set_city`），同步系统提示、工具结果/错误提示、进度标签、注释与测试；`ToolSpec` 构造时强制校验函数名；`SkillRegistry` 对旧点号名保留只读别名，保证 0.2.0 已落库的撤销记录仍可解析到新处理器；版本升至 versionCode 2 / versionName 0.2.1。新增“所有内置工具出网名称合法且顶层 schema 为 object”“非法点号名被拒绝”“旧点号调用名仍可解析”回归测试。本地复验：50/50 项测试通过，LintDebug 0 error/10 warning，assembleDebug 成功；本地 APK 27,786,631 bytes，SHA-256 E3CB5797B5ABF3BB1618BBC29A36B28E3E9DB56C291593D98C26C94F98116629；与 0.2.0 本地包使用同一调试签名证书（SHA-256 f8581d50289ab92e14aae86d25018b68e73903c5fb49639f9a066f3341077870），可在已安装 0.2.0 本地包的手机上直接覆盖安装。修复后的真实模型调用是否被 TokenHub 接受，仍待用户安装 0.2.1 复测。
 - 2026-12-29 修复提交云端验证：推送 56c690b 触发 Actions 运行 #3（https://github.com/commonyyx/ClosetManager/actions/runs/52450960370），全部步骤成功（工作流约 3m20s），artifact `wardrobe-debug-apk` 网页显示 25.5 MB（约 26.7 MB），digest sha256:97908df383cbd3c60d04c4bfc0c3cc0f51470d0dacd292f961d03eeda30a54b1。CI 与本地均通过 50 项测试、Lint 与构建；CI 产物使用 runner 临时 debug 签名，`artifacts/wardrobe-debug-0.2.1.apk` 使用本机调试签名。
 - 2026-12-29 对照官方文档加固工具回传协议（0.2.2）：查阅腾讯混元调用指南，其工具调用示例中 `role:"tool"` 消息只含 `tool_call_id` 与 `content`，且交错式思考要求回写 assistant 消息时保留 `reasoning_content`。据此：`OpenAiCompatibleClient` 不再向 tool 消息发送非标准 `name` 字段；`LlmMessage`/`LlmResponse` 增加 `reasoningContent`，解析响应中的 `reasoning_content`，`AgentOrchestrator` 在同一轮工具循环回写 assistant 工具调用消息时原样带回（仅内存，不落库、不展示）；版本升至 versionCode 3 / versionName 0.2.2。新增回归测试验证工具多轮回传的请求包含 `reasoning_content`、tool 消息只有 `tool_call_id` 与 `content`，并验证编排器把思考内容带入下一轮请求。本地复验：51/51 项测试通过，LintDebug 0 error/10 warning，assembleDebug 成功；APK 27,786,631 bytes，SHA-256 BB449CC58AEAD204F5B4985B81C0EE557D127D1D8A2CFCD7DFF95521D23C606A；与 0.2.0/0.2.1 同一调试签名证书（f8581d50…7870），可在手机上直接覆盖安装。是否被真实模型接受仍待安装 0.2.2 复测。
+- 2026-12-29 0.2.2 云端验证：推送 76bf175 触发 Actions 运行 #5（https://github.com/commonyyx/ClosetManager/actions/runs/52452260603），全部步骤成功，artifact `wardrobe-debug-apk` 网页显示 25.5 MB，digest sha256:974e29a232f02a8570e0d12dafe7733a57a51fecf420e23e7ec3b1bfc6536d07。
 
 ## 9. 开放问题
 
