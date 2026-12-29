@@ -162,7 +162,7 @@
   - 状态：已实现并通过本地编译与 Room/Robolectric 测试；schema JSON 已导出（2026-12-29）；首版 v1 无迁移
   - 验收：Member/Item/ItemPhoto/Outfit/OutfitItem/WearLog/WearLogItem/Capture/ChatMessage/ToolInvocation/MemberFact 表结构；含 memberId；v1 可建库；导出 schema；状态/枚举冻结
 - [x] T-019 GitHub Actions 云端构建
-  - 状态：已推送 `main`，Actions 运行 #1（17bd285）、#2（266a59e，文档提交）、#3（56c690b，工具名修复）、#4（c03386d，文档提交）与 #5（76bf175，0.2.2 协议加固）全部步骤成功，产出 artifact `wardrobe-debug-apk`；用户已在小米真机安装 debug APK 并测试 AI 输入（2026-12-29）；云端 artifact 匿名下载受 GitHub 401 限制，需登录后下载
+  - 状态：已推送 `main`，Actions 运行 #1（17bd285）、#2（266a59e，文档提交）、#3（56c690b，工具名修复）、#4（c03386d，文档提交）、#5（76bf175，0.2.2 协议加固）、#6（0109464，文档提交）与 #7（6d2f247，0.2.3 链接输入引导）全部步骤成功，产出 artifact `wardrobe-debug-apk`；用户已在小米真机安装 debug APK 并测试 AI 输入（2026-12-29）；云端 artifact 匿名下载受 GitHub 401 限制，需登录后下载
   - 验收：push 后自动产出 `app-debug.apk` artifact；小米可安装
 - [~] T-003 成员管理
   - 验收：首次启动用传统表单添加第一位；不预置；增删改归档；关系快捷名；身高/体重/尺码/偏好/避雷可选填写并可在成员详情编辑；成员详情展示来自对话的 MemberFact（带来源、可编辑删除、可撤销）
@@ -267,6 +267,7 @@
 - 2026-12-29 对照官方文档加固工具回传协议（0.2.2）：查阅腾讯混元调用指南，其工具调用示例中 `role:"tool"` 消息只含 `tool_call_id` 与 `content`，且交错式思考要求回写 assistant 消息时保留 `reasoning_content`。据此：`OpenAiCompatibleClient` 不再向 tool 消息发送非标准 `name` 字段；`LlmMessage`/`LlmResponse` 增加 `reasoningContent`，解析响应中的 `reasoning_content`，`AgentOrchestrator` 在同一轮工具循环回写 assistant 工具调用消息时原样带回（仅内存，不落库、不展示）；版本升至 versionCode 3 / versionName 0.2.2。新增回归测试验证工具多轮回传的请求包含 `reasoning_content`、tool 消息只有 `tool_call_id` 与 `content`，并验证编排器把思考内容带入下一轮请求。本地复验：51/51 项测试通过，LintDebug 0 error/10 warning，assembleDebug 成功；APK 27,786,631 bytes，SHA-256 BB449CC58AEAD204F5B4985B81C0EE557D127D1D8A2CFCD7DFF95521D23C606A；与 0.2.0/0.2.1 同一调试签名证书（f8581d50…7870），可在手机上直接覆盖安装。是否被真实模型接受仍待安装 0.2.2 复测。
 - 2026-12-29 0.2.2 云端验证：推送 76bf175 触发 Actions 运行 #5（https://github.com/commonyyx/ClosetManager/actions/runs/52452260603），全部步骤成功，artifact `wardrobe-debug-apk` 网页显示 25.5 MB，digest sha256:974e29a232f02a8570e0d12dafe7733a57a51fecf420e23e7ec3b1bfc6536d07。
 - 2026-12-29 链接输入引导（0.2.3）：针对真机截图中的淘宝链接输入，在系统提示第 2 条明确“首轮不抓取链接；仅有链接或文字、没有图片时不要调用 `wardrobe_ingest`，也不要假装识别成功；告知用户保存商品图后发图或先手动录入”。版本升至 versionCode 4 / versionName 0.2.3；新增 `AgentOrchestratorTest.promptTellsTheModelNotToIngestLinkOnlyMessages` 验证该提示与无工具纯文本响应链路。本地复验：52/52 项测试通过，LintDebug 0 error/10 warning，assembleDebug 成功；APK 27,786,631 bytes，SHA-256 C5731401479608B22692250191FC686B4C0CD6CEDAAA80C09A0757E2155DDFAD；签名证书与前版一致（f8581d50…7870）。是否被真实模型接受仍待安装 0.2.3 复测。
+- 2026-12-29 0.2.3 云端验证：推送 6d2f247 触发 Actions 运行 #7（https://github.com/commonyyx/ClosetManager/actions/runs/52453389542），全部步骤成功，artifact `wardrobe-debug-apk` digest sha256:4c1f40ebf71fd387bbc8c55b77d6af235a69cef8e9c32bd7aae8af84a9d79a14。
 
 ## 9. 开放问题
 

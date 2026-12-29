@@ -77,7 +77,7 @@ API Key 由 Android Keystore 的 AES-GCM 密钥加密，仅密文与 IV 写入�
 
 ## 当前外部状态（2026-12-29）
 
-- GitHub 仓库 `https://github.com/commonyyx/ClosetManager` 已推送 `main`；GitHub Actions 的 `Build Android APK` 运行 #1–#6（含工具名修复 `56c690b`、0.2.2 协议加固 `76bf175` 与文档提交）均成功并上传 `wardrobe-debug-apk` artifact。artifact 下载需登录 GitHub（匿名 API 返回 401）。
+- GitHub 仓库 `https://github.com/commonyyx/ClosetManager` 已推送 `main`；GitHub Actions 的 `Build Android APK` 运行 #1–#7（含工具名修复 `56c690b`、0.2.2 协议加固 `76bf175`、0.2.3 链接输入引导 `6d2f247` 与文档提交）均成功并上传 `wardrobe-debug-apk` artifact。artifact 下载需登录 GitHub（匿名 API 返回 401）。
 - 用户已在小米真机安装 0.2.0 并在 App 内配置腾讯 TokenHub 自定义 OpenAI 兼容接口（`hy4-flash`）。能力探测通过，但实际图片/链接入库被服务端以 `tools` 参数非法拒绝：0.2.0 的工具函数名带点号，不符合 OpenAI 函数名规范。0.2.1 已改为下划线命名并增加发送前校验；0.2.2 再按腾讯混元文档移除 tool 消息中非标准的 `name` 字段，并在同一轮工具调用中回传 `reasoning_content`；0.2.3 增加仅有链接/文字时的入库引导，**待用户安装 0.2.3 复测**。
 - 真实模型准确率验收仍需 30 件衣物 + 10 张购物截图样本并逐项记录识别字段与自动入库结果；Key 只在 App 内输入，不进入仓库或聊天。
 - 固定调试签名 Secrets 尚未配置。CI 每次默认用 runner 临时 debug 签名，不能与本机调试签名的包互相覆盖；`artifacts/wardrobe-debug-0.2.3.apk` 沿用本机调试签名（与旧本地包证书一致），可直接覆盖此前本机签名的安装包；若手机上是其他签名（如直接装 CI artifact），需先卸载或统一用同一签名源。
