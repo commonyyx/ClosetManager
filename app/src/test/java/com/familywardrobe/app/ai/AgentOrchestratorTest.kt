@@ -315,6 +315,47 @@ class AgentOrchestratorTest {
         assertEquals(ToolStatus.OK, invocation.status)
     }
 
+    @Test
+    fun validToolArgumentsReturnedAsContentAreRecoveredAsAToolCall() = runBlocking {
+        val member = services.members.createMember(MemberDraft(name = "女儿", avatarColor = "#B45638"))
+        prefs.setAiConfig(AiProviderConfig(baseUrl = "https://example.test/v1", model = "fake-vision"))
+        prefs.setLastSelectedMemberId(member.id)
+        val upload = File(context.filesDir, "uploads").apply { mkdirs() }.resolve("recovered-test.jpg")
+        upload.writeBytes(byteArrayOf(1, 2, 3, 4, 5))
+        val attachment = MessageAttachment(id = "att-recovered", path = "uploads/recovered-test.jpg")
+        val arguments = """
+            {"attachmentId":"att-recovered","name":"米白针织开衫","memberId":"${member.id}","category":"TOP",
+             "colors":["米白"],"seasons":["WINTER"],"warmth":3,"confidence":0.95}
+        """.trimIndent()
+        val fake = FakeLlmClient(
+            mutableListOf(
+                LlmResponse(text = arguments, toolCalls = emptyList()),
+                LlmResponse(text = "已经入库。", toolCalls = emptyList())
+            )
+        )
+        val registry = SkillRegistry(listOf(WardrobeSkill(), FamilySkill(), OutfitSkill()))
+        val agent = AgentOrchestrator(
+            services = services,
+            registry = registry,
+            runtime = ToolRuntime(registry, services),
+            llm = fake
+        )
+
+        val result = agent.sendMessage("入库这件", listOf(attachment))
+
+        assertEquals(MessageStatus.COMPLETE, result.assistantMessage.status)
+        assertEquals("已经入库。", result.assistantMessage.text)
+        assertEquals(2, fake.calls.size)
+        val recoveredAssistant = fake.calls[1].first { it.role == "assistant" && it.toolCalls.isNotEmpty() }
+        assertEquals("wardrobe_ingest", recoveredAssistant.toolCalls.single().name)
+        val saved = db.itemDao().observeInWardrobe().first()
+        assertEquals(1, saved.size)
+        assertEquals("米白针织开衫", saved.single().name)
+        val invocation = db.toolInvocationDao().observeAll().first().single()
+        assertEquals("wardrobe_ingest", invocation.toolName)
+        assertEquals(ToolStatus.OK, invocation.status)
+    }
+
     private class FakeLinkFetcher(
         private val preview: LinkPreview,
         private val imageBytes: ByteArray?

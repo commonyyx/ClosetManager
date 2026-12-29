@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Debug-only evaluation harness; exported but guarded by DUMP so adb shell (uid 2000) can
+             launch it while ordinary third-party apps cannot. -->
+        <activity
+            android:name=".DebugEvalActivity"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+    </application>
+</manifest>

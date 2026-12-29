@@ -5,6 +5,9 @@ import com.familywardrobe.app.data.repo.ConversationRepository
 import com.familywardrobe.app.data.link.LinkPreview
 import com.familywardrobe.app.data.link.LinkPreviewFetcher
 import com.familywardrobe.app.data.link.LinkUrlSupport
+import com.familywardrobe.app.core.AppJson
+import com.familywardrobe.app.skills.SchemaValidator
+import com.familywardrobe.app.skills.ToolSpec
 import com.familywardrobe.app.domain.model.CardSpec
 import com.familywardrobe.app.domain.model.EntityRefs
 import com.familywardrobe.app.domain.model.MessageAttachment
@@ -17,6 +20,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.jsonObject
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -84,17 +88,23 @@ class AgentOrchestrator(
                 onProgress(if (round == 0) "AI 正在理解…" else "AI 正在整理…")
                 val response = llm.complete(config, apiKey, messages, specs)
                 round += 1
-                if (response.toolCalls.isEmpty()) {
+                val recovered = if (response.toolCalls.isEmpty()) {
+                    recoverJsonToolCall(response.text, specs, round)
+                } else {
+                    null
+                }
+                val calls = if (response.toolCalls.isNotEmpty()) response.toolCalls else listOfNotNull(recovered)
+                if (calls.isEmpty()) {
                     finalText = response.text?.trim().orEmpty()
                     break
                 }
                 messages += LlmMessage(
                     role = "assistant",
-                    text = response.text,
-                    toolCalls = response.toolCalls,
+                    text = if (recovered != null) null else response.text,
+                    toolCalls = calls,
                     reasoningContent = response.reasoningContent
                 )
-                for (call in response.toolCalls) {
+                for (call in calls) {
                     onProgress(progressLabel(call.name))
                     val result = runtime.execute(
                         turnId = userMessage.id,
@@ -395,6 +405,29 @@ class AgentOrchestrator(
 
     private fun withPartialPrefix(message: String, cards: List<CardSpec>): String =
         if (cards.isEmpty()) message else "$message\n前面已完成的步骤保留在卡片里，可以继续撤销或确认。"
+
+    /**
+     * Some thinking-model/gateway combinations occasionally return a valid tool-argument JSON object
+     * as assistant content instead of a tool_call. Recover only when the object uniquely validates
+     * against one active tool schema; otherwise keep the normal text response untouched.
+     */
+    private fun recoverJsonToolCall(text: String?, specs: List<ToolSpec>, round: Int): LlmToolCall? {
+        val raw = text?.trim().orEmpty()
+        if (raw.isEmpty()) return null
+        val candidate = if (raw.startsWith("```")) {
+            raw.replace(Regex("^```(?:json)?\\s*", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("\\s*```$"), "")
+                .trim()
+        } else {
+            raw
+        }
+        if (!candidate.startsWith("{") || !candidate.endsWith("}")) return null
+        val obj = runCatching { AppJson.parseToJsonElement(candidate).jsonObject }.getOrNull() ?: return null
+        val matches = specs.filter { SchemaValidator.validate(it.parameters, obj) == null }
+        if (matches.size != 1) return null
+        val spec = matches.single()
+        return LlmToolCall(id = "json_fallback_$round", name = spec.name, arguments = candidate)
+    }
 
     companion object {
         const val MAX_PROVIDER_CALLS = 6
