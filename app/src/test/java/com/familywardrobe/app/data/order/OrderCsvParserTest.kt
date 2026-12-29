@@ -242,6 +242,41 @@ class OrderCsvParserTest {
         assertFalse(notes.contains("示例地址"))
     }
 
+    @Test
+    fun demoOrderFilesProduceACompleteShowcaseWardrobe() {
+        val dir = listOf(java.io.File("../samples/order-import"), java.io.File("samples/order-import"))
+            .firstOrNull { it.isDirectory } ?: return
+        val men = OrderCsvParser.parse(java.io.File(dir, "demo-menswear-orders.csv").readBytes())
+        val women = OrderCsvParser.parse(java.io.File(dir, "demo-womenswear-orders.xlsx").readBytes())
+        val kids = OrderCsvParser.parse(java.io.File(dir, "demo-kids-orders.csv").readBytes())
+
+        assertEquals(13, men.rows.size)
+        assertEquals("UTF-8", men.encoding)
+        assertEquals(13, women.rows.size)
+        assertEquals("XLSX", women.encoding)
+        assertEquals(4, kids.rows.size)
+        val all = men.rows + women.rows + kids.rows
+        assertEquals(30, all.size)
+        assertTrue("all demo items should be classified as clothing", all.all { it.categoryGuess != null })
+        assertTrue("demo orders should all be preselected", all.all { OrderCsvParser.isDefaultSelected(it, false) })
+        assertTrue("demo orders should carry a public image url", all.all { it.imageUrl?.startsWith("https://") == true })
+        assertTrue("demo orders come from JD product links", all.all { it.platform == "京东" })
+        assertEquals(30, all.map { it.fingerprint }.distinct().size)
+        assertEquals(59900L, men.rows.first().unitPriceFen)
+        assertEquals("黑色 XL", men.rows.first().spec)
+        assertEquals(Categories.OUTERWEAR, men.rows.first().categoryGuess)
+        assertEquals("商品主图链接", men.mappedColumns["imageUrl"])
+
+        val categories = all.groupingBy { it.categoryGuess }.eachCount()
+        assertTrue((categories[Categories.TOP] ?: 0) >= 10)
+        assertTrue((categories[Categories.OUTERWEAR] ?: 0) >= 8)
+        assertTrue((categories[Categories.SHOES] ?: 0) >= 2)
+        assertTrue((categories[Categories.BOTTOM] ?: 0) >= 7)
+        assertEquals(Categories.OUTERWEAR, all.first { it.title.contains("皮尔卡丹") }.categoryGuess)
+        assertEquals(Categories.TOP, all.first { it.title.contains("丝柏舍") }.categoryGuess)
+        assertEquals(Categories.TOP, all.first { it.title.contains("回力") }.categoryGuess)
+    }
+
     private fun buildXlsx(rows: List<List<String>>, sharedStrings: Boolean): ByteArray {
         val shared = mutableListOf<String>()
         val sharedIndex = mutableMapOf<String, Int>()

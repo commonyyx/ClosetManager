@@ -76,6 +76,7 @@ API Key 由 Android Keystore 的 AES-GCM 密钥加密，仅密文与 IV 写入�
 - **主图**：订单有主图链接时直接下载；没有主图列时对公开商品链接尝试取主图；**淘宝/天猫/1688 等已知需登录页面不请求**。淘宝买家订单导出本身不含主图列，商品链接又需要登录态，因此这类订单导入后没有照片（可后续补拍或手动添加图片）。
 - **不调用 AI**：订单字段确定性强，批量调用模型慢且成本高；导入直接复用现有手动入库用例保存名称、价格、购买时间、图片与备注，显示逐件进度与成功/失败/图片失败汇总；图片下载失败或没有照片仍会入库。
 - **真实样本验证**：用一份真实的淘宝订单导出（本地文件未提交）做了只读解析：124 行全部解析、疑似衣物 28 件、交易关闭 20 件、默认勾选 25 件；未向真实衣橱写入。`samples/order-import/` 提供脱敏合成 CSV/XLSX 示例与预期结果说明，可用于本地/真机走查。
+- **演示数据（0.2.10）**：`samples/order-import/demo-menswear-orders.csv`（男装 13 件）、`demo-womenswear-orders.xlsx`（女装 13 件）、`demo-kids-orders.csv`（童装 4 件）共 30 件带公开主图链接的合成订单，订单号/日期/价格/规格均为人工合成，标题/链接/主图来自公开京东样本；全部可被识别为衣物、默认勾选、平台推断为京东、主图可下载。适合快速搭出带照片的演示衣橱（配合多成员使用）。说明见 [samples/order-import/README.md](samples/order-import/README.md)。
 - **第三方导出工具提醒**：淘宝/京东等没有面向个人买家的便捷订单 API；社区有本地浏览器导出脚本/扩展（如 BuyerOrdersExport、jd-order-exporter、拼多多订单导出工具），它们不是官方工具，请只使用你信任的版本并在本机导出，不要向任何工具提供账号密码。后续如需更多平台，只需提供脱敏样例校准列别名或增加列映射界面。
 
 ## 数据与隐私
@@ -97,6 +98,8 @@ API Key 由 Android Keystore 的 AES-GCM 密钥加密，仅密文与 IV 写入�
 
 订单导入的脱敏合成示例在 `samples/order-import/`：`taobao-orders-sample.csv`、`taobao-orders-sample.xlsx`（真实淘宝导出列名）、`jd-orders-sample.csv`，预期解析结果见 [samples/order-import/README.md](samples/order-import/README.md)。它们全部是人工合成数据，可用于真机「设置 → 订单导入」走查。
 
+同一目录下的 `demo-menswear-orders.csv`（13 件）、`demo-womenswear-orders.xlsx`（13 件）、`demo-kids-orders.csv`（4 件）是用于搭建演示衣橱的合成订单：标题/链接/主图来自 `samples/links.json` 的公开京东样本，订单号/时间/价格/规格合成，共 30 件且全部带主图链接。
+
 ## 当前外部状态（2026-12-29）
 
 - GitHub 仓库 `https://github.com/commonyyx/ClosetManager` 已推送 `main`；GitHub Actions 的 `Build Android APK` 运行 #1–#22（含工具名修复 `56c690b`、0.2.2 协议加固 `76bf175`、0.2.3 链接输入引导 `6d2f247`、0.2.5 链接入库与样本库 `b62c8f9`、0.2.6 评测与 JSON 兜底 `ca234c4`、0.2.7 截图评测与 M0-3 `c897d4f`、0.2.8 安全加固与阈值校准 `8fee4a2`、安全回归测试 `27e09e8`、0.2.9 历史订单导入 `d47f427` 及文档提交）均成功并上传 `wardrobe-debug-apk` artifact。artifact 下载需登录 GitHub（匿名 API 返回 401）。
@@ -107,5 +110,6 @@ API Key 由 Android Keystore 的 AES-GCM 密钥加密，仅密文与 IV 写入�
 - 0.2.8 真机验证天气城市：通过对话把城市设为上海再设回杭州，卡片与看板天气均恢复杭州；同时清除了早先京东链接测试撤销后遗留的测试待确认卡，未动用户既有衣物数据。证据截图：`artifacts/verification/weather-shanghai.png`、`weather-hangzhou.png`、`dashboard-after-clean.png`。
 - 自动入库阈值已基于 40 件样本校准：阈值 0.70–0.85 自动入库资格均为 32/40，0.90 降至 29/40；结论为保持 `0.80`（报告 [samples/eval-threshold-analysis-2026-12-29.md](samples/eval-threshold-analysis-2026-12-29.md)）。0.2.8 新增 HTTP 错误信息中的 API Key 脱敏、未注册工具拒绝执行与系统安全规则回归测试；仍待更全面提示注入红队与查询/事实/待确认/天气等真实流程验证。
 - 0.2.9 历史订单导入已实现并本地验证：79/79 测试通过、Lint 0 error/11 warning、APK [artifacts/wardrobe-debug-0.2.9.apk](artifacts/wardrobe-debug-0.2.9.apk)（38,252,994 bytes，SHA-256 `0C2155E04F1C2AD800AF0A93797FDB13828E847B2344F8DDE933BE641AEE7452`，本机调试签名 `f8581d50…7870` 与旧包一致）已构建归档；用真实淘宝订单导出 xlsx 只读验证 124 行→疑似衣物 28、默认勾选 25。GitHub Actions 运行 #22（`d47f427`）全部成功，artifact digest `sha256:5c655240…ba5e`。**收尾时 ADB 无设备连接，0.2.9 尚未安装到真机、订单导入 UI 未做端到端真机走查；未向用户真实衣橱导入订单。**
+- 0.2.10 演示数据准备与分类修正：新增三份带主图的演示订单（男装 13、女装 13、童装 4）并修正夹克等强外套词的分类顺序；80/80 测试通过、Lint 0 error/11 warning、APK [artifacts/wardrobe-debug-0.2.10.apk](artifacts/wardrobe-debug-0.2.10.apk)（38,266,469 bytes，SHA-256 `BC6D187DDAD84C3B36C71AAB78E5621FC98A59B0545765D066AA96011A61BBCA`，本机调试签名 `f8581d50…7870`）已构建归档；已提交/推送（CI 结果后续核对）。用户已授权把手机当作测试/演示设备、无需保留原有数据；**ADB 当前仍不可用（Windows 识别到 Redmi K70 USB，但 adb 为空/offline），0.2.10 尚未安装到手机，演示数据尚未写入。**
 - 固定调试签名 Secrets 尚未配置。CI 每次默认用 runner 临时 debug 签名，不能与本机调试签名的包互相覆盖；`artifacts/wardrobe-debug-0.2.9.apk` 沿用本机调试签名（与旧本地包证书一致），可直接覆盖此前本机签名的安装包；若手机上是其他签名（如直接装 CI artifact），需先卸载或统一用同一签名源。
 - 其余小米 HyperOS 真机走查（拍照、相册、分享、天气、后台策略等）尚未完成；通知/备份不在本轮。样本图已推送到 `/sdcard/Pictures/WardrobeSamples/`（30 张）供手工选图测试。

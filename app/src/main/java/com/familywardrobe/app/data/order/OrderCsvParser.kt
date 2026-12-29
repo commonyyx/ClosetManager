@@ -211,10 +211,13 @@ object OrderCsvParser {
             listOf("睡衣", "家居服", "浴袍").any { t.contains(it) } -> Categories.OTHER
             listOf("鞋", "靴", "拖鞋", "凉鞋").any { t.contains(it) } -> Categories.SHOES
             listOf("连衣裙", "旗袍", "婚纱", "西服", "西装").any { t.contains(it) } -> Categories.DRESS
+            // 强外套词先于"上衣/卫衣"等：如"夹克男…运动上衣"仍是外套；纯"外套"一词留给后置，
+            // 避免"卫衣连帽外套"被抢成外套。
+            listOf("羽绒服", "棉服", "棉衣", "大衣", "风衣", "夹克", "冲锋衣", "派克服", "皮衣", "马甲", "运动服", "正装").any { t.contains(it) } -> Categories.OUTERWEAR
             listOf("t恤", "恤", "衬衫", "衬衣", "卫衣", "毛衣", "针织", "开衫", "打底", "背心", "吊带", "上衣").any { t.contains(it) } -> Categories.TOP
             listOf("内裤", "秋衣", "秋裤", "内衣", "文胸").any { t.contains(it) } -> Categories.OTHER
             listOf("半身裙", "裙裤", "短裤", "裤", "裙").any { t.contains(it) } -> Categories.BOTTOM
-            listOf("羽绒服", "棉服", "棉衣", "大衣", "风衣", "夹克", "外套", "冲锋衣", "派克服", "皮衣", "马甲", "运动服", "正装").any { t.contains(it) } -> Categories.OUTERWEAR
+            listOf("外套").any { t.contains(it) } -> Categories.OUTERWEAR
             listOf("帽子", "帽", "围巾", "腰带", "领带", "手套", "袜子", "袜", "皮带").any { t.contains(it) } -> Categories.ACCESSORY
             bagKeywords.any { t.contains(it) } -> Categories.ACCESSORY
             else -> null
