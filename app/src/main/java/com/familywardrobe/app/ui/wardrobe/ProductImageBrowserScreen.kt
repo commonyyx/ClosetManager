@@ -11,10 +11,12 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,12 +48,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import coil3.compose.AsyncImage
+import com.familywardrobe.app.data.order.OrderNotes
 import com.familywardrobe.app.data.link.ProductImageCandidate
 import com.familywardrobe.app.data.link.ProductImageCandidates
 import com.familywardrobe.app.data.link.ProductPageScan
@@ -108,6 +114,9 @@ fun ProductImageBrowserScreen(state: MainUiState, viewModel: MainViewModel, scre
     var error by remember { mutableStateOf<String?>(null) }
     var pageLoads by remember { mutableStateOf(0) }
     var manualDetect by remember { mutableStateOf(0) }
+    var offShelf by remember { mutableStateOf(false) }
+    val previews = remember { mutableStateMapOf<String, ImageBitmap>() }
+    var previewFailures by remember { mutableStateOf(setOf<String>()) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -130,20 +139,31 @@ fun ProductImageBrowserScreen(state: MainUiState, viewModel: MainViewModel, scre
         try {
             var found: List<ProductImageCandidate> = emptyList()
             var gate = false
+            var delisted = false
             for (attempt in 0 until 3) {
                 delay(if (attempt == 0) 1200 else 2000)
                 val scan = scanWebView(web)
+                if (scan.offShelf) { delisted = true; break }
                 if (scan.needsLoginOrVerify) { gate = true; break }
                 if (scan.images.isNotEmpty()) { found = scan.images; break }
             }
-            if (gate || found.isNotEmpty()) {
-                loginGate = gate
-                candidates = found
-                selectedUrl = if (found.isEmpty()) {
-                    null
-                } else {
-                    val current = selectedUrl
-                    if (current != null && found.any { it.url == current }) current else found.first().url
+            when {
+                delisted -> {
+                    offShelf = true
+                    loginGate = false
+                    candidates = emptyList()
+                    selectedUrl = null
+                }
+                gate || found.isNotEmpty() -> {
+                    offShelf = false
+                    loginGate = gate
+                    candidates = found
+                    selectedUrl = if (found.isEmpty()) {
+                        null
+                    } else {
+                        val current = selectedUrl
+                        if (current != null && found.any { it.url == current }) current else found.first().url
+                    }
                 }
             }
         } finally {
@@ -160,6 +180,13 @@ fun ProductImageBrowserScreen(state: MainUiState, viewModel: MainViewModel, scre
             delay(3000)
             val scan = runCatching { scanWebView(web) }.getOrNull() ?: continue
             if (scan.needsLoginOrVerify) continue
+            if (scan.offShelf) {
+                offShelf = true
+                loginGate = false
+                candidates = emptyList()
+                selectedUrl = null
+                break
+            }
             loginGate = false
             if (scan.images.isNotEmpty()) {
                 candidates = scan.images
@@ -169,9 +196,33 @@ fun ProductImageBrowserScreen(state: MainUiState, viewModel: MainViewModel, scre
         }
     }
 
+    // Auto-mark the item when the product page says the product was delisted / is no longer valid.
+    LaunchedEffect(offShelf) {
+        if (!offShelf) return@LaunchedEffect
+        if (!OrderNotes.isOffShelf(item.notes)) {
+            viewModel.setItemOffShelf(screen.itemId, true).onSuccess {
+                viewModel.notify("该商品已下架，已标记到衣物信息")
+            }
+        }
+    }
+
+    // Coil here has no network fetcher, so previews are downloaded by the same bounded image
+    // downloader used when saving; every candidate shows a thumbnail or a clear failure label.
+    LaunchedEffect(candidates) {
+        candidates.map { it.url }
+            .filter { it !in previews && it !in previewFailures }
+            .forEach { url ->
+                launch {
+                    val image = runCatching { viewModel.loadImagePreview(url) }.getOrNull()
+                    if (image != null) previews[url] = image else previewFailures = previewFailures + url
+                }
+            }
+    }
+
     val statusText = when {
         loading -> "页面加载中…"
         detecting -> "正在识别页面图片…"
+        offShelf -> "该商品页面显示已下架或已失效，已标记到衣物信息。"
         loginGate -> "页面要求登录或验证：请先在页面中完成（登录状态会保留）；完成后会自动重新检测商品图，也可点「重新检测」。"
         candidates.isNotEmpty() -> "找到 ${candidates.size} 张候选图，点选一张后设为封面"
         pageTitle != null -> "暂未找到可用的大图。可向下滚动商品页后点「重新检测」。"
@@ -252,6 +303,7 @@ fun ProductImageBrowserScreen(state: MainUiState, viewModel: MainViewModel, scre
                             candidates = emptyList()
                             selectedUrl = null
                             loginGate = false
+                            offShelf = false
                         }
 
                         override fun onPageFinished(view: WebView?, url: String?) {
@@ -302,30 +354,65 @@ fun ProductImageBrowserScreen(state: MainUiState, viewModel: MainViewModel, scre
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(6.dp))
+                    val selectedIndex = candidates.indexOfFirst { it.url == selectedUrl }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(candidates, key = { it.url }) { candidate ->
                             val selected = candidate.url == selectedUrl
-                            AsyncImage(
-                                model = candidate.url,
-                                contentDescription = "候选商品图",
-                                contentScale = ContentScale.Crop,
+                            val preview = previews[candidate.url]
+                            Box(
                                 modifier = Modifier
-                                    .size(76.dp)
+                                    .size(88.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(MaterialTheme.colorScheme.surfaceVariant)
                                     .border(
-                                        if (selected) 2.dp else 1.dp,
+                                        if (selected) 3.dp else 1.dp,
                                         if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                                         RoundedCornerShape(14.dp)
                                     )
-                                    .clickable { selectedUrl = candidate.url }
-                            )
+                                    .clickable { selectedUrl = candidate.url },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (preview != null) {
+                                    Image(
+                                        bitmap = preview,
+                                        contentDescription = "候选商品图",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else if (candidate.url in previewFailures) {
+                                    Text(
+                                        "无法预览",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                } else {
+                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                }
+                                if (selected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(4.dp)
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            "✓",
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                     Spacer(Modifier.height(6.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            if (selectedUrl == null) "点选一张候选图" else "已选 1 张；若不对可换一张",
+                            if (selectedUrl == null) "点选一张候选图" else "已选第 ${selectedIndex + 1} 张（共 ${candidates.size} 张）· 可点缩略图更换",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)

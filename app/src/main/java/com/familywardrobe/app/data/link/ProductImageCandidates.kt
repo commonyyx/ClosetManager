@@ -14,9 +14,10 @@ data class ProductImageCandidate(
     val fromMeta: Boolean = false
 )
 
-/** Result of scanning a rendered page: whether it asks for login/verification, plus images. */
+/** Result of scanning a rendered page: login/verification, delisted state, plus images. */
 data class ProductPageScan(
     val needsLoginOrVerify: Boolean = false,
+    val offShelf: Boolean = false,
     val images: List<ProductImageCandidate> = emptyList()
 )
 
@@ -28,10 +29,11 @@ data class ProductPageScan(
 object ProductImageCandidates {
     /**
      * JavaScript injected via `WebView.evaluateJavascript`. Returns a JSON string encoding
-     * `{login, images: [{url, width, height, main}]}`: og:image/link[rel=image_src] first (main),
+     * `{login, off, images: [{url, width, height, main}]}`: og:image/link[rel=image_src] first (main),
      * then every reasonably large `<img>` on the page, including lazy-loaded sources. `login`
      * is true when the visible page is a login / human-verification screen whose images must
-     * not be mistaken for product photos.
+     * not be mistaken for product photos; `off` is true when the page says the product has been
+     * taken off the shelf / is no longer available.
      */
     const val EXTRACT_JS: String = """(function(){
   var out = [];
@@ -69,7 +71,16 @@ object ProductImageCandidates {
     if (bodyText.indexOf(loginWords[k]) >= 0) { needLogin = true; break; }
   }
   if (!needLogin && /login|passport|verify|captcha|risk_handler/i.test(location.href)) needLogin = true;
-  return JSON.stringify({login: needLogin, images: out});
+  var offWords = ['宝贝不存在','您查看的宝贝不存在','该宝贝不存在','商品已下架','该商品已下架','此商品已下架','宝贝已下架','该宝贝已下架','商品已失效','该商品已失效','该宝贝已失效','商品已删除','该商品已删除','您查看的商品已下架','很抱歉，您查看的商品找不到了','很抱歉，该商品已下架','该商品已下柜','商品已下柜','商品不存在'];
+  var offShelf = false;
+  for (var n = 0; n < offWords.length; n++) {
+    if (bodyText.indexOf(offWords[n]) >= 0) { offShelf = true; break; }
+  }
+  if (!offShelf) {
+    var pageTitleText = document.title || '';
+    if (pageTitleText.indexOf('页面不存在') >= 0 || pageTitleText.indexOf('商品已下架') >= 0 || pageTitleText.indexOf('宝贝不存在') >= 0 || pageTitleText.indexOf('商品不存在') >= 0) offShelf = true;
+  }
+  return JSON.stringify({login: needLogin, off: offShelf, images: out});
 })()"""
 
     private val badImageWords = listOf(
@@ -97,14 +108,17 @@ object ProductImageCandidates {
         }.getOrDefault(text)
         val root = runCatching { Json.parseToJsonElement(inner) }.getOrNull() ?: return ProductPageScan()
         val needsLogin: Boolean
+        val offShelf: Boolean
         val array: JsonArray
         when (root) {
             is JsonArray -> {
                 needsLogin = false
+                offShelf = false
                 array = root
             }
             is JsonObject -> {
                 needsLogin = booleanOf(root["login"])
+                offShelf = booleanOf(root["off"])
                 array = root["images"] as? JsonArray ?: JsonArray(emptyList())
             }
             else -> return ProductPageScan()
@@ -131,7 +145,7 @@ object ProductImageCandidates {
         return merged.values
             .sortedWith(compareByDescending<ProductImageCandidate> { score(it) })
             .take(limit)
-            .let { ProductPageScan(needsLoginOrVerify = needsLogin, images = it) }
+            .let { ProductPageScan(needsLoginOrVerify = needsLogin, offShelf = offShelf, images = it) }
     }
 
     private fun normalizeUrl(raw: String): String? {

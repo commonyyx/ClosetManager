@@ -1,6 +1,9 @@
 package com.familywardrobe.app.ui
 
+import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -17,6 +20,7 @@ import com.familywardrobe.app.data.local.MemberEntity
 import com.familywardrobe.app.data.local.MemberFactEntity
 import com.familywardrobe.app.data.local.ToolInvocationEntity
 import com.familywardrobe.app.data.order.OrderCsvParser
+import com.familywardrobe.app.data.order.OrderNotes
 import com.familywardrobe.app.data.prefs.AppPrefs
 import com.familywardrobe.app.data.repo.ManualItemInput
 import com.familywardrobe.app.domain.ai.AiCapabilityResult
@@ -806,27 +810,64 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             val path = container.photoStore.importBytesToItemPhoto(bytes)
                 ?: error("图片无法保存，请换一张候选")
             savedPath = path
-            val input = ManualItemInput(
-                memberId = item.memberId,
-                name = item.name,
-                category = item.category,
-                colors = parseStringList(item.colorsJson),
-                seasons = parseStringList(item.seasonsJson),
-                warmth = item.warmth,
-                formality = item.formality,
-                brand = item.brand,
-                size = item.size,
-                priceFen = item.priceFen,
-                purchasedAt = item.purchasedAt,
-                location = item.location,
-                status = item.status,
-                notes = item.notes
-            )
-            container.wardrobeRepository.saveManualItem(item.id, input, path)
+            container.wardrobeRepository.saveManualItem(item.id, manualInputOf(item), path)
             Unit
         }.onFailure {
             savedPath?.let { path -> runCatching { container.photoStore.absolutePath(path).delete() } }
         }
+    }
+
+    /** Snapshot used when only the notes (off-shelf mark) or the cover photo changes. */
+    private fun manualInputOf(item: ItemEntity, notes: String? = item.notes): ManualItemInput =
+        ManualItemInput(
+            memberId = item.memberId,
+            name = item.name,
+            category = item.category,
+            colors = parseStringList(item.colorsJson),
+            seasons = parseStringList(item.seasonsJson),
+            warmth = item.warmth,
+            formality = item.formality,
+            brand = item.brand,
+            size = item.size,
+            priceFen = item.priceFen,
+            purchasedAt = item.purchasedAt,
+            location = item.location,
+            status = item.status,
+            notes = notes
+        )
+
+    /**
+     * Marks the item's product as delisted (`商品状态:已下架`) or clears that mark, keeping all
+     * other fields and notes. Auto-called when the in-app product browser detects an off-shelf
+     * page, and available as a manual toggle in the item detail screen.
+     */
+    suspend fun setItemOffShelf(itemId: String, offShelf: Boolean): Result<Unit> = runCatching {
+        val item = container.wardrobeRepository.getItem(itemId) ?: error("衣物不存在或已被删除")
+        require(item.memberId in activeMemberIds()) { "这件衣物的成员已归档，恢复成员后才能修改" }
+        container.wardrobeRepository.saveManualItem(
+            item.id,
+            manualInputOf(item, OrderNotes.withOffShelf(item.notes, offShelf)),
+            null
+        )
+        Unit
+    }
+
+    /**
+     * Downloads and decodes a small bitmap for candidate-cover previews. Coil in this app has no
+     * network fetcher (it only loads local files), so browser thumbnails use the same bounded
+     * image downloader as saving the cover.
+     */
+    suspend fun loadImagePreview(imageUrl: String): ImageBitmap? = withContext(Dispatchers.IO) {
+        runCatching {
+            val bytes = container.linkPreviewFetcher.downloadImage(imageUrl) ?: return@runCatching null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+            var sample = 1
+            while (bounds.outWidth / sample > 480 || bounds.outHeight / sample > 480) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+        }.getOrNull()
     }
 
     private suspend fun activeMemberIds(): Set<String> =

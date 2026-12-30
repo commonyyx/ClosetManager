@@ -79,4 +79,18 @@ class ProductImageCandidatesTest {
         assertFalse(open.needsLoginOrVerify)
         assertEquals("https://img.alicdn.com/imgextra/i1/O1CN01x.jpg", open.images.single().url)
     }
+
+    @Test
+    fun reportsOffShelfPagesSeparatelyFromLoginPages() {
+        val off = """{"login":0,"off":1,"images":[{"url":"https://img.example.test/recommend.jpg","width":800,"height":800,"main":0}]}"""
+        val scan = ProductImageCandidates.parseScan(jsResult(off))
+        assertTrue(scan.offShelf)
+        assertFalse(scan.needsLoginOrVerify)
+
+        val normal = """{"login":0,"off":0,"images":[{"url":"https://img.alicdn.com/imgextra/i1/O1CN01y.jpg","width":900,"height":900,"main":0}]}"""
+        val ok = ProductImageCandidates.parseScan(jsResult(normal))
+        assertFalse(ok.offShelf)
+        assertFalse(ok.needsLoginOrVerify)
+        assertEquals("https://img.alicdn.com/imgextra/i1/O1CN01y.jpg", ok.images.single().url)
+    }
 }

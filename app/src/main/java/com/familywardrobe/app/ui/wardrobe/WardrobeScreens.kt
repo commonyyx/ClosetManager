@@ -347,6 +347,14 @@ private fun ItemGridCard(
                         color = MaterialTheme.colorScheme.tertiary
                     )
                 }
+                if (OrderNotes.isOffShelf(item.notes)) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "商品已下架",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
     }
@@ -363,6 +371,8 @@ fun ItemDetailScreen(state: MainUiState, viewModel: MainViewModel, itemId: Strin
         return
     }
     val member = state.allMembers.firstOrNull { it.id == item.memberId }
+    val offShelf = OrderNotes.isOffShelf(item.notes)
+    val goodsStatus = OrderNotes.field(item.notes, OrderNotes.GOODS_STATUS_LABEL)
     val aiFill by viewModel.aiFill.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var confirmArchive by remember { mutableStateOf(false) }
@@ -391,6 +401,7 @@ fun ItemDetailScreen(state: MainUiState, viewModel: MainViewModel, itemId: Strin
                 DetailTag(member?.name ?: "未知成员")
                 DetailTag(Categories.label(item.category))
                 DetailTag(ItemStatus.label(item.status))
+                if (offShelf) DetailTag("商品已下架", error = true)
             }
             val coverLink = OrderNotes.extractLink(item.notes)
             if (state.photosByItem[item.id].isNullOrBlank()) {
@@ -400,10 +411,10 @@ fun ItemDetailScreen(state: MainUiState, viewModel: MainViewModel, itemId: Strin
                         Text("补封面图", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            if (coverLink != null) {
-                                "这件衣物还没有封面图。订单的商品页可能需要登录或验证，自动取图未能成功；可以在应用内打开商品页，登录/验证后选一张商品图设为封面。"
-                            } else {
-                                "这件衣物还没有封面图，可以点右上角编辑，从相册选一张照片。"
+                            when {
+                                coverLink == null -> "这件衣物还没有封面图，可以点右上角编辑，从相册选一张照片。"
+                                offShelf -> "这件衣物还没有封面图。该商品已标记为「已下架」，商品页可能无法查看或取图；仍可打开商品页确认，或点右上角编辑从相册选一张照片。"
+                                else -> "这件衣物还没有封面图。订单的商品页可能需要登录或验证，自动取图未能成功；可以在应用内打开商品页，登录/验证后选一张商品图设为封面。"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -432,6 +443,9 @@ fun ItemDetailScreen(state: MainUiState, viewModel: MainViewModel, itemId: Strin
                     DetailRow("价格", formatPriceYuan(item.priceFen) ?: "未填写")
                     DetailRow("购买日期", item.purchasedAt?.let { dateText(it) } ?: "未填写")
                     DetailRow("位置", item.location ?: "未填写")
+                    if (!goodsStatus.isNullOrBlank()) {
+                        DetailRow("商品状态", if (offShelf) "已下架（商品页显示失效或下架）" else goodsStatus)
+                    }
                     item.notes?.takeIf { it.isNotBlank() }?.let { DetailRow("备注", it) }
                 }
             }
@@ -490,6 +504,18 @@ fun ItemDetailScreen(state: MainUiState, viewModel: MainViewModel, itemId: Strin
             if (!opError.isNullOrBlank()) {
                 Text(opError!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
             }
+            TextButton(
+                onClick = {
+                    scope.launch {
+                        viewModel.setItemOffShelf(item.id, !offShelf)
+                            .onSuccess {
+                                viewModel.notify(if (offShelf) "已取消「已下架」标记" else "已标记为已下架")
+                            }
+                            .onFailure { opError = it.message ?: "操作失败" }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (offShelf) "取消「已下架」标记" else "标记商品为已下架") }
             Spacer(Modifier.height(12.dp))
             OutlinedButton(
                 onClick = { confirmArchive = true },
@@ -519,11 +545,11 @@ fun ItemDetailScreen(state: MainUiState, viewModel: MainViewModel, itemId: Strin
 }
 
 @Composable
-private fun DetailTag(text: String) {
+private fun DetailTag(text: String, error: Boolean = false) {
     Surface(
         shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+        color = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer
     ) {
         Text(text, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium)
     }

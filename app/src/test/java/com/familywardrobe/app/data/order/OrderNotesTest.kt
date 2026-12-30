@@ -46,4 +46,21 @@ class OrderNotesTest {
         assertEquals("https://item.jd.com/1.html", OrderNotes.normalizeProductUrl("https://item.jd.com/1.html"))
         assertNull(OrderNotes.normalizeProductUrl("  "))
     }
+
+    @Test
+    fun marksAndClearsOffShelfStatusWithoutLosingOtherFragments() {
+        val base = "订单指纹:0123456789abcdef0123 · 来源:订单导入 · 平台:京东 · " +
+            "链接:https://item.jd.com/10080.html · AI补全:0.95"
+        val marked = OrderNotes.withOffShelf(base, true)!!
+        assertTrue(marked.startsWith(base))
+        assertEquals("已下架", OrderNotes.field(marked, "商品状态"))
+        assertTrue(OrderNotes.isOffShelf(marked))
+        assertEquals(marked, OrderNotes.withOffShelf(marked, true))
+        assertEquals(base, OrderNotes.withOffShelf(marked, false))
+        assertFalse(OrderNotes.isOffShelf(base))
+        assertNull(OrderNotes.withOffShelf(null, false))
+        assertEquals("商品状态:已下架", OrderNotes.withOffShelf(null, true))
+        assertEquals("订单指纹:abc", OrderNotes.withOffShelf("订单指纹:abc · 商品状态:已下架", false))
+        assertTrue(OrderNotes.withOffShelf("商品状态:已下架 · 订单指纹:abc", false)!!.contains("订单指纹:abc"))
+    }
 }
