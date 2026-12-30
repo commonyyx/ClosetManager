@@ -41,6 +41,7 @@ import com.familywardrobe.app.domain.outfit.currentOutfitWeatherJson
 import com.familywardrobe.app.domain.outfit.suggestOutfit
 import com.familywardrobe.app.domain.outfit.targetWarmthForTemperature
 import com.familywardrobe.app.domain.outfit.todayEpochDay
+import com.familywardrobe.app.domain.wardrobe.buildOverviewSummary
 import com.familywardrobe.app.domain.weather.City
 import com.familywardrobe.app.domain.weather.WeatherSnapshot
 import com.familywardrobe.app.domain.weather.weatherLabel
@@ -229,11 +230,11 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             suggestions = suggestions,
             insights = visibleInsights,
             activeModuleIds = activeModules,
-            overview = OverviewSummary(
-                totalItems = targetItems.size,
-                memberCount = targetMembers.size,
+            overview = buildOverviewSummary(
+                members = targetMembers,
+                items = targetItems,
                 idleCount = idleCount,
-                categoryCounts = targetItems.groupingBy { it.category ?: "OTHER" }.eachCount()
+                epochDay = epochDay
             ),
             weather = weather,
             targetWarmth = targetWarmth,

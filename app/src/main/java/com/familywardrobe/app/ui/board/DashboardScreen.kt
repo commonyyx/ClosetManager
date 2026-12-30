@@ -1,6 +1,8 @@
 package com.familywardrobe.app.ui.board
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,6 +70,7 @@ import com.familywardrobe.app.domain.model.CaptureStatus
 import com.familywardrobe.app.domain.model.Categories
 import com.familywardrobe.app.domain.model.ItemDraft
 import com.familywardrobe.app.domain.model.ReviewCard
+import com.familywardrobe.app.domain.model.Seasons
 import com.familywardrobe.app.domain.outfit.OutfitSuggestion
 import com.familywardrobe.app.domain.weather.weatherLabel
 import com.familywardrobe.app.ui.ComposerState
@@ -742,7 +747,7 @@ private fun OverviewModule(
             if (overview.totalItems == 0) {
                 Text("还没有衣物数据", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "添加第一件衣服后，这里会显示数量、品类分布和 30 天未穿提醒。",
+                    "添加第一件衣服后，这里会显示数量、品类分布、常见颜色、品牌和 30 天未穿提醒。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp)
@@ -792,9 +797,62 @@ private fun OverviewModule(
                             }
                     )
                 }
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                Spacer(Modifier.height(12.dp))
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                    OverviewFact(
+                        label = "${Seasons.label(overview.seasonCode)}季可穿",
+                        value = "${overview.seasonCount} 件",
+                        trailingChevron = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                onOpen(
+                                    AppScreen.Wardrobe(
+                                        title = "$scopeLabel · 当季可穿",
+                                        memberId = scopeMemberId,
+                                        season = overview.seasonCode
+                                    )
+                                )
+                            }
+                    )
+                    OverviewFact(
+                        label = "已穿过",
+                        value = if (overview.wornItemCount > 0) {
+                            "${overview.wornItemCount} 件 · 累计 ${overview.wearCountTotal} 次"
+                        } else {
+                            "还没有记录"
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 val categories = overview.categoryCounts.filterValues { it > 0 }.entries.sortedByDescending { it.value }
                 if (categories.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
+                    Text(
+                        "品类分布",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(50))
+                    ) {
+                        categories.forEach { (code, count) ->
+                            Box(
+                                Modifier
+                                    .weight(count.toFloat())
+                                    .fillMaxHeight()
+                                    .background(categoryColor(code))
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -819,6 +877,13 @@ private fun OverviewModule(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    Box(
+                                        Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(categoryColor(code))
+                                    )
+                                    Spacer(Modifier.width(5.dp))
                                     Text(Categories.label(code), style = MaterialTheme.typography.labelMedium)
                                     Spacer(Modifier.width(4.dp))
                                     Text(
@@ -831,6 +896,110 @@ private fun OverviewModule(
                         }
                     }
                 }
+                if (overview.topColors.isNotEmpty()) {
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        "常见颜色",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        overview.topColors.forEach { (name, count) ->
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(colorSwatchOf(name) ?: MaterialTheme.colorScheme.outlineVariant)
+                                            .border(
+                                                1.dp,
+                                                MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                                                CircleShape
+                                            )
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(name, style = MaterialTheme.typography.labelMedium)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        "$count",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                if (overview.brandCount > 0) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "品牌",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        val topNames = overview.topBrands.joinToString(" · ") { it.first }
+                        Text(
+                            "${overview.brandCount} 个" + if (topNames.isNotEmpty()) " · $topNames" else "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverviewFact(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    trailingChevron: Boolean = false
+) {
+    Column(modifier = modifier.padding(vertical = 2.dp)) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(2.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (trailingChevron) {
+                Icon(
+                    Icons.Outlined.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.size(16.dp)
+                )
             }
         }
     }
@@ -852,6 +1021,36 @@ private fun OverviewMetric(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+/** Muted, theme-friendly colors for category dots and the proportion bar. */
+private fun categoryColor(code: String): Color = when (code) {
+    Categories.TOP -> Color(0xFFC46A4A)
+    Categories.BOTTOM -> Color(0xFF6E8F72)
+    Categories.DRESS -> Color(0xFFD9A04A)
+    Categories.OUTERWEAR -> Color(0xFF8C7BB0)
+    Categories.SHOES -> Color(0xFF5B8FA0)
+    Categories.ACCESSORY -> Color(0xFFC98AA0)
+    else -> Color(0xFFA99A8D)
+}
+
+/** Best-effort swatch for a free-form color name produced by AI or the user. */
+private fun colorSwatchOf(name: String): Color? {
+    val n = name.trim().lowercase()
+    fun has(vararg keys: String) = keys.any { n.contains(it) }
+    return when {
+        has("黑") -> Color(0xFF2E2A28)
+        has("白", "米") -> Color(0xFFF3EFE7)
+        has("银", "灰") -> Color(0xFF9AA0A6)
+        has("粉") -> Color(0xFFE7A7B5)
+        has("红", "酒", "玫", "砖") -> Color(0xFFB4463B)
+        has("藏青", "牛仔", "蓝") -> Color(0xFF4C6FA5)
+        has("绿") -> Color(0xFF5F8A63)
+        has("紫") -> Color(0xFF8B6FA8)
+        has("金", "黄", "橙", "橘", "驼", "卡其") -> Color(0xFFD6A244)
+        has("棕", "咖", "褐", "栗") -> Color(0xFF8B5E3C)
+        else -> null
     }
 }
 

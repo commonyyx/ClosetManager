@@ -12,7 +12,9 @@ sealed interface AppScreen {
         val memberId: String? = null,
         val category: String? = null,
         val notWornForDays: Int? = null,
-        val onlyItemIds: List<String>? = null
+        val onlyItemIds: List<String>? = null,
+        /** Only items suitable for this season (tagged with it, all-season, or untagged). */
+        val season: String? = null
     ) : AppScreen
     data object Settings : AppScreen
     data object AiSettings : AppScreen

@@ -60,6 +60,9 @@ import com.familywardrobe.app.domain.model.Categories
 import com.familywardrobe.app.domain.model.ItemStatus
 import com.familywardrobe.app.domain.model.Seasons
 import com.familywardrobe.app.domain.model.parseStringList
+import com.familywardrobe.app.domain.outfit.currentSeason
+import com.familywardrobe.app.domain.outfit.todayEpochDay
+import com.familywardrobe.app.domain.wardrobe.isSeasonSuitable
 import com.familywardrobe.app.ui.MainUiState
 import com.familywardrobe.app.ui.MainViewModel
 import com.familywardrobe.app.ui.components.EmptyHint
@@ -87,7 +90,9 @@ fun WardrobeScreen(state: MainUiState, viewModel: MainViewModel, screen: AppScre
     var categoryFilter by remember(screen) { mutableStateOf(screen.category) }
     var notWornOnly by remember(screen) { mutableStateOf(screen.notWornForDays != null) }
     var onlyIds by remember(screen) { mutableStateOf(screen.onlyItemIds?.toSet()) }
+    var seasonOnly by remember(screen) { mutableStateOf(screen.season != null) }
     var query by remember(screen) { mutableStateOf("") }
+    val seasonCode = remember { currentSeason(todayEpochDay()) }
     val now = System.currentTimeMillis()
     val items = state.wardrobeItems.asSequence()
         .filter { it.memberId in activeIds }
@@ -101,6 +106,7 @@ fun WardrobeScreen(state: MainUiState, viewModel: MainViewModel, screen: AppScre
                 if (last != null) now - last >= window else now - item.createdAt >= window
             }
         }
+        .filter { item -> !seasonOnly || isSeasonSuitable(item.seasonsJson, seasonCode) }
         .filter { item ->
             val q = query.trim().lowercase()
             q.isEmpty() || listOfNotNull(item.name, item.brand, item.location, item.notes).any { it.lowercase().contains(q) }
@@ -170,6 +176,11 @@ fun WardrobeScreen(state: MainUiState, viewModel: MainViewModel, screen: AppScre
                     selected = notWornOnly,
                     onClick = { notWornOnly = !notWornOnly },
                     label = { Text("30 天没穿") }
+                )
+                FilterChip(
+                    selected = seasonOnly,
+                    onClick = { seasonOnly = !seasonOnly },
+                    label = { Text("当季可穿 · ${Seasons.label(seasonCode)}") }
                 )
                 if (onlyIds != null) {
                     FilterChip(

@@ -10,14 +10,8 @@ import com.familywardrobe.app.domain.ai.AiCapabilityResult
 import com.familywardrobe.app.domain.insight.Insight
 import com.familywardrobe.app.domain.model.MessageAttachment
 import com.familywardrobe.app.domain.outfit.OutfitSuggestion
+import com.familywardrobe.app.domain.wardrobe.OverviewSummary
 import com.familywardrobe.app.domain.weather.WeatherSnapshot
-
-data class OverviewSummary(
-    val totalItems: Int = 0,
-    val memberCount: Int = 0,
-    val idleCount: Int = 0,
-    val categoryCounts: Map<String, Int> = emptyMap()
-)
 
 data class MainUiState(
     val loading: Boolean = true,
