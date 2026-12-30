@@ -7,7 +7,9 @@ data class OrderImportRowUi(
     val alreadyImported: Boolean,
     val selected: Boolean,
     val enriched: Boolean = false,
-    val itemId: String? = null
+    val itemId: String? = null,
+    /** True only when the existing item belongs to an active member and can accept AI enrichment. */
+    val enrichable: Boolean = false
 ) {
     val key: String get() = "row-${row.index}-${row.fingerprint}"
 }
@@ -43,7 +45,7 @@ data class OrderImportState(
     val selectableCount: Int get() = rows.count { !it.alreadyImported }
     val selectedCount: Int get() = rows.count { it.selected && !it.alreadyImported }
     val alreadyImportedCount: Int get() = rows.count { it.alreadyImported }
-    val pendingEnrichCount: Int get() = rows.count { it.alreadyImported && !it.enriched && it.itemId != null }
+    val pendingEnrichCount: Int get() = rows.count { it.alreadyImported && it.enrichable && !it.enriched }
     val enrichedRowCount: Int get() = rows.count { it.enriched }
     val likelyWardrobeCount: Int get() = rows.count { it.row.categoryGuess != null }
     val closedOrderCount: Int get() = rows.count { it.row.orderClosed }

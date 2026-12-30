@@ -410,7 +410,11 @@ private fun OrderImportRowCard(row: OrderImportRowUi, enabled: Boolean, onToggle
                     if (row.row.orderClosed) add("交易关闭")
                     if (row.row.imageUrl.isNullOrBlank()) add("无主图链接") else add("含主图链接")
                     if (row.row.quantity > 1) add("数量×${row.row.quantity}")
-                    if (row.enriched) add("AI 已补全") else if (row.alreadyImported) add("可 AI 补全 · 已导入过")
+                    when {
+                        row.enriched -> add("AI 已补全")
+                        row.alreadyImported && !row.enrichable -> add("成员已归档 · 未补全")
+                        row.alreadyImported -> add("可 AI 补全 · 已导入过")
+                    }
                 }.joinToString(" · ")
                 Text(
                     tags,

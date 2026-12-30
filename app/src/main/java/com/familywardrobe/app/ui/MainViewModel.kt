@@ -493,6 +493,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             val existingItems = runCatching { container.orderEnrichmentService.existingItemsByFingerprint() }.getOrDefault(emptyMap())
             val aiReady = runCatching { isAiEnrichmentReady() }.getOrDefault(false)
             val activeMembers = runCatching { container.memberRepository.activeMembers.first() }.getOrDefault(emptyList())
+            val activeMemberIds = activeMembers.map { it.id }.toSet()
             val selectedId = container.preferences.prefs.first().lastSelectedMemberId
             val defaultMember = activeMembers.firstOrNull { it.id == selectedId }?.id ?: activeMembers.firstOrNull()?.id
             val rows = parsed.rows.map { row ->
@@ -504,7 +505,8 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                     alreadyImported = already,
                     selected = OrderCsvParser.isDefaultSelected(row, already),
                     enriched = existingItem?.let { container.orderEnrichmentService.isEnriched(it) } == true,
-                    itemId = existingItem?.id
+                    itemId = existingItem?.id,
+                    enrichable = existingItem != null && existingItem.memberId in activeMemberIds
                 )
             }
             _orderImport.value = OrderImportState(
@@ -660,7 +662,8 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                                     alreadyImported = true,
                                     selected = false,
                                     enriched = row.enriched || row.key in enrichedKeys,
-                                    itemId = itemIds[row.key] ?: row.itemId
+                                    itemId = itemIds[row.key] ?: row.itemId,
+                                    enrichable = true
                                 ) else row
                             }
                         )
@@ -704,9 +707,13 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             eventChannel.trySend("请先在设置里配置 AI 并完成能力检查")
             return
         }
-        val targets = state.rows.filter { it.alreadyImported && !it.enriched && it.itemId != null }
+        val targets = state.rows.filter { it.alreadyImported && !it.enriched && it.itemId != null && it.enrichable }
         if (targets.isEmpty()) {
-            eventChannel.trySend("没有需要 AI 补全的已导入衣物")
+            val archived = state.rows.count { it.alreadyImported && !it.enriched && it.itemId != null && !it.enrichable }
+            eventChannel.trySend(
+                if (archived > 0) "没有可补全的已导入衣物（其中 $archived 件归属成员已归档，恢复成员后可补全）"
+                else "没有需要 AI 补全的已导入衣物"
+            )
             return
         }
         orderEnrichCancelRequested = false
