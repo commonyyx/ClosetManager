@@ -78,11 +78,12 @@ import java.time.format.DateTimeFormatter
 fun WardrobeScreen(state: MainUiState, viewModel: MainViewModel, screen: AppScreen.Wardrobe) {
     val activeIds = state.activeMembers.map { it.id }.toSet()
     val aiFill by viewModel.aiFill.collectAsStateWithLifecycle()
-    val aiEligibleCount = remember(state.wardrobeItems, activeIds) {
-        state.wardrobeItems.count { it.memberId in activeIds && OrderNotes.isAiEligible(it.notes) }
-    }
     val memberNames = state.activeMembers.associate { it.id to it.name }
     var memberFilter by remember(screen) { mutableStateOf(screen.memberId) }
+    val aiScopeIds = if (memberFilter == null) activeIds else setOf(memberFilter)
+    val aiEligibleCount = remember(state.wardrobeItems, aiScopeIds) {
+        state.wardrobeItems.count { it.memberId in aiScopeIds && OrderNotes.isAiEligible(it.notes) }
+    }
     var categoryFilter by remember(screen) { mutableStateOf(screen.category) }
     var notWornOnly by remember(screen) { mutableStateOf(screen.notWornForDays != null) }
     var onlyIds by remember(screen) { mutableStateOf(screen.onlyItemIds?.toSet()) }
@@ -210,7 +211,7 @@ fun WardrobeScreen(state: MainUiState, viewModel: MainViewModel, screen: AppScre
                         )
                     }
                     Spacer(Modifier.width(8.dp))
-                    OutlinedButton(onClick = { viewModel.enrichAllItemsWithAi() }) { Text("一键 AI 补全") }
+                    OutlinedButton(onClick = { viewModel.enrichAllItemsWithAi(memberFilter) }) { Text("一键 AI 补全") }
                 }
             }
         }

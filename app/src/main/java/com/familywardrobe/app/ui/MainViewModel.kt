@@ -836,7 +836,8 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun enrichAllItemsWithAi() {
+    /** [memberId] limits the batch to that active member; null means all active members. */
+    fun enrichAllItemsWithAi(memberId: String? = null) {
         if (_aiFill.value.running) {
             eventChannel.trySend("AI 补全正在进行中，请稍候")
             return
@@ -849,7 +850,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             val activeIds = activeMemberIds()
             val targets = runCatching {
                 container.wardrobeRepository.wardrobeItems.first().filter { item ->
-                    item.memberId in activeIds && container.orderEnrichmentService.isAiEligible(item)
+                    item.memberId in activeIds &&
+                        (memberId == null || item.memberId == memberId) &&
+                        container.orderEnrichmentService.isAiEligible(item)
                 }
             }.getOrDefault(emptyList())
             if (targets.isEmpty()) {
