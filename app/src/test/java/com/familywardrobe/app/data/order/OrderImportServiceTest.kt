@@ -150,6 +150,27 @@ class OrderImportServiceTest {
         assertTrue(service.existingFingerprints().contains("bb112345678901234567"))
     }
 
+    @Test
+    fun protocolRelativeJdLinkIsNormalizedAndFetchedThroughThePublicPage() = runBlocking {
+        val png = Base64.getDecoder().decode(OpenAiCompatibleClient.PROBE_PNG_BASE64)
+        val fetcher = FakeFetcher(png, previewImageUrl = "https://img.example.test/jd-main.jpg")
+        val service = OrderImportService(wardrobe, photos, fetcher)
+        val source = row("cc112345678901234567").copy(
+            imageUrl = null,
+            productUrl = "//item.jd.com/10121177952487.html?pcdk=abc",
+            platform = null
+        )
+
+        val outcome = service.importRow(memberId, source)
+
+        assertTrue(outcome.photoSaved)
+        assertEquals(listOf("https://item.jd.com/10121177952487.html?pcdk=abc"), fetcher.fetchedUrls)
+        assertEquals(listOf("https://img.example.test/jd-main.jpg"), fetcher.downloadedUrls)
+        val saved = wardrobe.getItem(outcome.item.id)!!
+        assertTrue(saved.notes!!.contains("链接:https://item.jd.com/10121177952487.html?pcdk=abc"))
+        assertEquals(1, db.itemPhotoDao().getByItem(saved.id).size)
+    }
+
     private class FakeFetcher(
         private val image: ByteArray?,
         private val previewImageUrl: String? = null

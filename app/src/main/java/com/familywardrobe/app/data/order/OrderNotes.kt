@@ -6,13 +6,25 @@ package com.familywardrobe.app.data.order
  */
 object OrderNotes {
     const val AI_MARKER = "AI补全"
-    private val linkRegex = Regex("""https?://[^\s·]+""")
+    /** Matches `https://...`, `http://...` and protocol-relative `//host/...` product links. */
+    private val linkRegex = Regex("""(?:https?:)?//[^\s·]+""")
     private val trailing = charArrayOf('。', '，', ',', '.', ';', '；', ')', '）', ']', '】', '"', '\'')
 
     /** First product link in the notes, if any. */
     fun extractLink(notes: String?): String? {
         val raw = notes ?: return null
-        return linkRegex.find(raw)?.value?.trimEnd(*trailing)?.takeIf { it.startsWith("http") }
+        val match = linkRegex.find(raw)?.value?.trimEnd(*trailing) ?: return null
+        val link = normalizeProductUrl(match) ?: return null
+        return link.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
+    }
+
+    /**
+     * Some real exports (e.g. JD) store protocol-relative links such as `//item.jd.com/123.html`.
+     * Normalizing them to https keeps the link fetchable and visible to the AI entry points.
+     */
+    fun normalizeProductUrl(raw: String?): String? {
+        val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return if (value.startsWith("//")) "https:$value" else value
     }
 
     fun isAiEnriched(notes: String?): Boolean = notes?.contains(AI_MARKER) == true

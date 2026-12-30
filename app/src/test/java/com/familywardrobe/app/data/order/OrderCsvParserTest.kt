@@ -358,6 +358,17 @@ class OrderCsvParserTest {
         return sb.toString()
     }
 
+    @Test
+    fun normalizesProtocolRelativeJdProductLinksFromRealExports() {
+        val csv = "订单号,订单时间,订单状态,店铺名称,商品名称,商品链接,型号款式,数量,实付金额\n" +
+            "345259346287,2025-12-17 11:54:38,已完成,示例店铺,宝宝爬爬服,//item.jd.com/10121177952487.html?pcdk=abc,红色 80cm,1,55.86\n"
+        val row = OrderCsvParser.parse(csv.toByteArray(Charsets.UTF_8)).rows.single()
+
+        assertEquals("https://item.jd.com/10121177952487.html?pcdk=abc", row.productUrl)
+        assertEquals("京东", row.platform)
+        assertTrue(OrderCsvParser.buildNotes(row).contains("链接:https://item.jd.com/10121177952487.html?pcdk=abc"))
+    }
+
     private fun xmlEscape(value: String): String = value
         .replace("&", "&amp;")
         .replace("<", "&lt;")

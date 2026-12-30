@@ -32,4 +32,18 @@ class OrderNotesTest {
         assertEquals("https://item.example.test/1", OrderNotes.extractLink("链接:https://item.example.test/1。"))
         assertTrue(OrderNotes.isAiEligible("AI补全:0.80 · 链接:https://item.example.test/1").not())
     }
+
+    @Test
+    fun recognizesProtocolRelativeLinksStoredByJdExports() {
+        val legacy = "订单指纹:0123456789abcdef0123 · 来源:订单导入 · 平台:京东 · " +
+            "链接://item.jd.com/100177557515.html?pcdk=abc · 状态:已完成"
+        assertEquals("https://item.jd.com/100177557515.html?pcdk=abc", OrderNotes.extractLink(legacy))
+        assertTrue(OrderNotes.isAiEligible(legacy))
+        assertEquals(
+            "https://item.jd.com/100177557515.html?pcdk=abc",
+            OrderNotes.normalizeProductUrl(" //item.jd.com/100177557515.html?pcdk=abc ")
+        )
+        assertEquals("https://item.jd.com/1.html", OrderNotes.normalizeProductUrl("https://item.jd.com/1.html"))
+        assertNull(OrderNotes.normalizeProductUrl("  "))
+    }
 }

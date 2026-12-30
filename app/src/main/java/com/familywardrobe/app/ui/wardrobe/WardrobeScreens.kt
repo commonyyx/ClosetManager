@@ -392,6 +392,32 @@ fun ItemDetailScreen(state: MainUiState, viewModel: MainViewModel, itemId: Strin
                 DetailTag(Categories.label(item.category))
                 DetailTag(ItemStatus.label(item.status))
             }
+            val coverLink = OrderNotes.extractLink(item.notes)
+            if (state.photosByItem[item.id].isNullOrBlank()) {
+                Spacer(Modifier.height(10.dp))
+                SoftCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("补封面图", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            if (coverLink != null) {
+                                "这件衣物还没有封面图。订单的商品页可能需要登录或验证，自动取图未能成功；可以在应用内打开商品页，登录/验证后选一张商品图设为封面。"
+                            } else {
+                                "这件衣物还没有封面图，可以点右上角编辑，从相册选一张照片。"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (coverLink != null) {
+                            Spacer(Modifier.height(10.dp))
+                            Button(
+                                onClick = { viewModel.navigate(AppScreen.ProductImage(item.id, coverLink)) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("打开商品页取图") }
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(10.dp))
             SoftCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {

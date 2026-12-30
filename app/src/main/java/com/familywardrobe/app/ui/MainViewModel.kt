@@ -35,6 +35,7 @@ import com.familywardrobe.app.domain.model.MessageAttachment
 import com.familywardrobe.app.domain.model.MessageRole
 import com.familywardrobe.app.domain.model.OutfitCard
 import com.familywardrobe.app.domain.model.OutfitItemBrief
+import com.familywardrobe.app.domain.model.parseStringList
 import com.familywardrobe.app.domain.outfit.OutfitSuggestion
 import com.familywardrobe.app.domain.outfit.OutfitWeatherSnapshot
 import com.familywardrobe.app.domain.outfit.currentOutfitWeatherJson
@@ -784,6 +785,50 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     // ---------- AI 补全（已保存衣物：单件 / 一键） ----------
 
+    /** Shows a global snackbar message from screens that handle their own operations. */
+    fun notify(message: String) {
+        eventChannel.trySend(message)
+    }
+
+    /**
+     * Saves a product-page image picked in the in-app browser as the item's cover photo.
+     * Used when the store page needs login/human verification, so automatic fetching could not
+     * obtain the picture. Existing fields and notes are preserved.
+     */
+    suspend fun setItemPhotoFromUrl(itemId: String, imageUrl: String): Result<Unit> {
+        var savedPath: String? = null
+        return runCatching {
+            val item = container.wardrobeRepository.getItem(itemId) ?: error("衣物不存在或已被删除")
+            require(item.memberId in activeMemberIds()) { "这件衣物的成员已归档，恢复成员后才能补图" }
+            val bytes = withContext(Dispatchers.IO) { container.linkPreviewFetcher.downloadImage(imageUrl) }
+                ?: error("图片下载失败，请换一张候选或检查网络")
+            require(bytes.isNotEmpty()) { "图片内容为空，请换一张候选" }
+            val path = container.photoStore.importBytesToItemPhoto(bytes)
+                ?: error("图片无法保存，请换一张候选")
+            savedPath = path
+            val input = ManualItemInput(
+                memberId = item.memberId,
+                name = item.name,
+                category = item.category,
+                colors = parseStringList(item.colorsJson),
+                seasons = parseStringList(item.seasonsJson),
+                warmth = item.warmth,
+                formality = item.formality,
+                brand = item.brand,
+                size = item.size,
+                priceFen = item.priceFen,
+                purchasedAt = item.purchasedAt,
+                location = item.location,
+                status = item.status,
+                notes = item.notes
+            )
+            container.wardrobeRepository.saveManualItem(item.id, input, path)
+            Unit
+        }.onFailure {
+            savedPath?.let { path -> runCatching { container.photoStore.absolutePath(path).delete() } }
+        }
+    }
+
     private suspend fun activeMemberIds(): Set<String> =
         runCatching { container.memberRepository.activeMembers.first().map { it.id }.toSet() }.getOrDefault(emptySet())
 
@@ -826,7 +871,11 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             )
             try {
                 container.orderEnrichmentService.enrichItem(itemId)
-                eventChannel.trySend("已为「${item.name.take(14)}」补全衣物信息")
+                val hasPhoto = runCatching { container.wardrobeRepository.photosOf(itemId).isNotEmpty() }.getOrDefault(true)
+                eventChannel.trySend(
+                    "已为「${item.name.take(14)}」补全衣物信息" +
+                        if (hasPhoto) "" else "；封面图未获取，可在详情页「补封面图」"
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -863,6 +912,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             aiFillCancelRequested = false
             var success = 0
             var failed = 0
+            var missingPhoto = 0
             var fatalMessage: String? = null
             _aiFill.value = AiFillState(running = true, current = 0, total = targets.size, progress = "准备 AI 补全…")
             try {
@@ -878,6 +928,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                     try {
                         container.orderEnrichmentService.enrichItem(item.id)
                         success++
+                        if (runCatching { container.wardrobeRepository.photosOf(item.id).isEmpty() }.getOrDefault(false)) {
+                            missingPhoto++
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -888,6 +941,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             } finally {
                 val parts = mutableListOf("AI 补全完成：成功 $success 件")
                 if (failed > 0) parts += "失败 $failed 件"
+                if (missingPhoto > 0) parts += "$missingPhoto 件缺封面图（详情页可补图）"
                 if (aiFillCancelRequested) parts += "已手动停止"
                 fatalMessage?.let { parts += "AI 已停止：$it" }
                 val message = parts.joinToString("，")

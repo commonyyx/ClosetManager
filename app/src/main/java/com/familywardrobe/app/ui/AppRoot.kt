@@ -50,6 +50,7 @@ import com.familywardrobe.app.ui.settings.SettingsScreen
 import com.familywardrobe.app.ui.settings.WeatherScreen
 import com.familywardrobe.app.ui.wardrobe.ItemDetailScreen
 import com.familywardrobe.app.ui.wardrobe.ItemFormScreen
+import com.familywardrobe.app.ui.wardrobe.ProductImageBrowserScreen
 import com.familywardrobe.app.ui.wardrobe.WardrobeScreen
 
 @Composable
@@ -133,6 +134,7 @@ fun AppRoot(viewModel: MainViewModel) {
                                 is AppScreen.MemberDetail -> MemberDetailScreen(state, viewModel, screen.memberId)
                                 is AppScreen.ItemForm -> ItemFormScreen(state, viewModel, screen)
                                 is AppScreen.ItemDetail -> ItemDetailScreen(state, viewModel, screen.itemId)
+                                is AppScreen.ProductImage -> ProductImageBrowserScreen(state, viewModel, screen)
                                 is AppScreen.Wardrobe -> WardrobeScreen(state, viewModel, screen)
                                 AppScreen.Settings -> SettingsScreen(state, viewModel)
                                 AppScreen.AiSettings -> AiSettingsScreen(state, viewModel)

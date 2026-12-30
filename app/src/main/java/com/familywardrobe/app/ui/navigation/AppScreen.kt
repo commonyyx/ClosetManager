@@ -7,6 +7,8 @@ sealed interface AppScreen {
     data class MemberDetail(val memberId: String) : AppScreen
     data class ItemForm(val itemId: String? = null, val memberId: String? = null) : AppScreen
     data class ItemDetail(val itemId: String) : AppScreen
+    /** In-app browser used to pick a product photo when the store page needs login/verification. */
+    data class ProductImage(val itemId: String, val url: String) : AppScreen
     data class Wardrobe(
         val title: String = "全部衣物",
         val memberId: String? = null,

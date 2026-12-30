@@ -36,11 +36,11 @@ class OrderImportService(
      * link for public pages. Known login-walled shops (Taobao/Tmall/1688) are not requested.
      */
     suspend fun fetchImageBytes(row: ParsedOrderRow): ByteArray? {
-        val imageUrl = row.imageUrl?.trim()?.takeIf { it.isNotEmpty() }
+        val imageUrl = OrderNotes.normalizeProductUrl(row.imageUrl)
         if (imageUrl != null) {
             return runCatching { linkFetcher.downloadImage(imageUrl) }.getOrNull()
         }
-        val productUrl = row.productUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val productUrl = OrderNotes.normalizeProductUrl(row.productUrl) ?: return null
         if (isLoginWalled(productUrl)) return null
         return runCatching {
             val preview = linkFetcher.fetch(productUrl)
@@ -52,8 +52,9 @@ class OrderImportService(
         require(memberId.isNotBlank()) { "请选择归属成员" }
         var photoPath: String? = null
         var imageFailed = false
-        val imageUrl = row.imageUrl?.trim()?.takeIf { it.isNotEmpty() }
-        val attemptLink = imageUrl == null && !row.productUrl.isNullOrBlank() && !isLoginWalled(row.productUrl)
+        val imageUrl = OrderNotes.normalizeProductUrl(row.imageUrl)
+        val productUrl = OrderNotes.normalizeProductUrl(row.productUrl)
+        val attemptLink = imageUrl == null && !productUrl.isNullOrBlank() && !isLoginWalled(productUrl)
         val bytes = fetchImageBytes(row)
         if (imageUrl != null || attemptLink) {
             val saved = bytes?.takeIf { it.isNotEmpty() }?.let { photos.importBytesToItemPhoto(it) }
@@ -70,7 +71,7 @@ class OrderImportService(
             size = row.sizeGuess ?: OrderCsvParser.extractSize(row.spec, row.title),
             priceFen = row.unitPriceFen,
             purchasedAt = row.purchasedAt,
-            notes = OrderCsvParser.buildNotes(row)
+            notes = OrderCsvParser.buildNotes(row.copy(imageUrl = imageUrl, productUrl = productUrl))
         )
         val item = try {
             wardrobe.saveManualItem(null, input, photoPath)

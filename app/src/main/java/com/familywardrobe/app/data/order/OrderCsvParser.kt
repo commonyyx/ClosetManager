@@ -151,8 +151,10 @@ object OrderCsvParser {
             val priceFen = parsePriceFen(cell(row, columns["price"]))
             val quantity = parseQuantity(cell(row, columns["quantity"]))
             val purchasedAt = parseDate(cell(row, columns["date"]))
-            val productUrl = cell(row, columns["productUrl"])
-            val fingerprint = fingerprint(orderId, subOrderId, productUrl, title, priceFen, purchasedAt)
+            val rawProductUrl = cell(row, columns["productUrl"])
+            val productUrl = OrderNotes.normalizeProductUrl(rawProductUrl)
+            // Fingerprint keeps using the raw cell so items imported before normalization still dedupe.
+            val fingerprint = fingerprint(orderId, subOrderId, rawProductUrl, title, priceFen, purchasedAt)
             if (!seen.add(fingerprint)) {
                 duplicateRows++
                 continue
@@ -166,7 +168,7 @@ object OrderCsvParser {
                 unitPriceFen = priceFen,
                 quantity = quantity,
                 purchasedAt = purchasedAt,
-                imageUrl = cell(row, columns["imageUrl"]),
+                imageUrl = OrderNotes.normalizeProductUrl(cell(row, columns["imageUrl"])),
                 productUrl = productUrl,
                 shop = cell(row, columns["shop"]),
                 spec = cell(row, columns["spec"]),
