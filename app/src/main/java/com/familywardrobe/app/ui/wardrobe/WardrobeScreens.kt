@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -23,12 +24,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -47,7 +52,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.familywardrobe.app.data.local.ItemEntity
+import com.familywardrobe.app.data.order.OrderNotes
 import com.familywardrobe.app.domain.model.ALL_MEMBERS_ID
 import com.familywardrobe.app.domain.model.Categories
 import com.familywardrobe.app.domain.model.ItemStatus
@@ -70,6 +77,10 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun WardrobeScreen(state: MainUiState, viewModel: MainViewModel, screen: AppScreen.Wardrobe) {
     val activeIds = state.activeMembers.map { it.id }.toSet()
+    val aiFill by viewModel.aiFill.collectAsStateWithLifecycle()
+    val aiEligibleCount = remember(state.wardrobeItems, activeIds) {
+        state.wardrobeItems.count { it.memberId in activeIds && OrderNotes.isAiEligible(it.notes) }
+    }
     val memberNames = state.activeMembers.associate { it.id to it.name }
     var memberFilter by remember(screen) { mutableStateOf(screen.memberId) }
     var categoryFilter by remember(screen) { mutableStateOf(screen.category) }
@@ -173,6 +184,35 @@ fun WardrobeScreen(state: MainUiState, viewModel: MainViewModel, screen: AppScre
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 2.dp)
             )
+            if (aiFill.running) {
+                Spacer(Modifier.height(4.dp))
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        aiFill.progress ?: "AI 补全中…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f).padding(top = 4.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    TextButton(onClick = viewModel::cancelAiFill) { Text("停止") }
+                }
+            } else if (aiEligibleCount > 0) {
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("有 $aiEligibleCount 件衣物的备注含商品链接", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            "可一键让 AI 补全季节/厚薄/尺码等（约 $aiEligibleCount 次请求）",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedButton(onClick = { viewModel.enrichAllItemsWithAi() }) { Text("一键 AI 补全") }
+                }
+            }
         }
         if (items.isEmpty()) {
             EmptyHint(
@@ -198,6 +238,10 @@ fun WardrobeScreen(state: MainUiState, viewModel: MainViewModel, screen: AppScre
                         item = item,
                         photo = state.photosByItem[item.id],
                         memberName = memberNames[item.memberId] ?: "未知成员",
+                        aiEligible = OrderNotes.isAiEligible(item.notes),
+                        aiRunning = aiFill.running && aiFill.runningItemId == item.id,
+                        aiEnabled = !aiFill.running,
+                        onAiClick = { viewModel.enrichItemWithAi(item.id) },
                         onClick = { viewModel.navigate(AppScreen.ItemDetail(item.id)) }
                     )
                 }
@@ -211,17 +255,54 @@ private fun ItemGridCard(
     item: ItemEntity,
     photo: String?,
     memberName: String,
+    aiEligible: Boolean,
+    aiRunning: Boolean,
+    aiEnabled: Boolean,
+    onAiClick: () -> Unit,
     onClick: () -> Unit
 ) {
     SoftCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
         Column {
-            PhotoImage(
-                path = photo,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f),
-                corner = 22.dp
-            )
+            Box {
+                PhotoImage(
+                    path = photo,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f),
+                    corner = 22.dp
+                )
+                if (aiEligible || aiRunning) {
+                    Surface(
+                        onClick = onAiClick,
+                        enabled = aiEnabled && !aiRunning,
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (aiRunning) {
+                                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(
+                                    Icons.Outlined.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                if (aiRunning) "补全中…" else "AI 补全",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+                }
+            }
             Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                 Text(
                     item.name,
@@ -270,6 +351,7 @@ fun ItemDetailScreen(state: MainUiState, viewModel: MainViewModel, itemId: Strin
         return
     }
     val member = state.allMembers.firstOrNull { it.id == item.memberId }
+    val aiFill by viewModel.aiFill.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var confirmArchive by remember { mutableStateOf(false) }
     var opError by remember { mutableStateOf<String?>(null) }
@@ -314,6 +396,46 @@ fun ItemDetailScreen(state: MainUiState, viewModel: MainViewModel, itemId: Strin
                     DetailRow("位置", item.location ?: "未填写")
                     item.notes?.takeIf { it.isNotBlank() }?.let { DetailRow("备注", it) }
                 }
+            }
+            val aiEnriched = OrderNotes.isAiEnriched(item.notes)
+            val aiEligible = OrderNotes.isAiEligible(item.notes)
+            if (aiEligible) {
+                Spacer(Modifier.height(10.dp))
+                SoftCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("AI 补全", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "这件衣物的备注含商品链接。AI 可补全季节、厚薄、正式度、品牌、尺码、颜色等（约 1 次请求）；已有值不会被覆盖。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        if (aiFill.running && aiFill.runningItemId == item.id) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                aiFill.progress ?: "AI 补全中…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            Button(
+                                onClick = { viewModel.enrichItemWithAi(item.id) },
+                                enabled = !aiFill.running,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (aiFill.running) "其他衣物正在 AI 补全…" else "AI 补全信息") }
+                        }
+                    }
+                }
+            } else if (aiEnriched) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "本件已由 AI 补全过，可在上方字段中修改。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
             }
             Spacer(Modifier.height(10.dp))
             SoftCard(Modifier.fillMaxWidth()) {

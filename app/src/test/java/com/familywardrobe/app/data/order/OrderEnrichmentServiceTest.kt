@@ -346,6 +346,55 @@ class OrderEnrichmentServiceTest {
         assertTrue(wardrobe.photosOf(unchanged.id).isEmpty())
     }
 
+    @Test
+    fun enrichItemUsesNotesLinkShopSpecAndPreservesExistingCategory() = runBlocking {
+        val item = wardrobe.saveManualItem(
+            null,
+            ManualItemInput(
+                memberId = memberId,
+                name = "已导入但未补全的夹克",
+                category = Categories.OUTERWEAR,
+                priceFen = 29900L,
+                purchasedAt = 1_700_000_000_000L,
+                notes = "订单指纹:abcdef12345678901234 · 来源:订单导入 · 平台:淘宝 · 店铺:示例店铺 · " +
+                    "规格:军绿 XL · 状态:交易成功 · 链接:https://item.example.test/product/77"
+            ),
+            null
+        )
+        val fetcher = FakeFetcher(png, previewImageUrl = "https://img.example.test/from-notes-link.jpg")
+        val llm = FakeLlm(
+            """{"category":"TOP","colors":["军绿"],"seasons":["SPRING","AUTUMN"],"warmth":3,"formality":2,"brand":"示例户外","size":"XL","material":"涤纶","notes":"立领夹克","confidence":0.9,"uncertainties":[]}"""
+        )
+        val (service, _) = enrichment(llm, fetcher)
+        assertTrue(service.isAiEligible(item))
+        assertFalse(service.isEnriched(item))
+
+        val outcome = service.enrichItem(item.id)
+
+        assertTrue(outcome.photoSaved)
+        assertTrue(outcome.usedImage)
+        assertTrue(fetcher.fetchedUrls.contains("https://item.example.test/product/77"))
+        val saved = wardrobe.getItem(item.id)!!
+        assertEquals("existing category must not be replaced for generic item enrichment", Categories.OUTERWEAR, saved.category)
+        assertEquals(listOf("军绿"), parseStringList(saved.colorsJson))
+        assertEquals(listOf(Seasons.SPRING, Seasons.AUTUMN), parseStringList(saved.seasonsJson))
+        assertEquals(3, saved.warmth)
+        assertEquals(2, saved.formality)
+        assertEquals("示例户外", saved.brand)
+        assertEquals("XL", saved.size)
+        assertEquals(29900L, saved.priceFen)
+        assertTrue(saved.notes!!.contains("订单指纹:abcdef12345678901234"))
+        assertTrue(saved.notes!!.contains("材质:涤纶"))
+        assertTrue(saved.notes!!.contains("AI补全:0.90"))
+        assertTrue(service.isEnriched(saved))
+        assertFalse(service.isAiEligible(saved))
+        val user = llm.calls.single().last { it.role == "user" }
+        assertTrue(user.text!!.contains("店铺：示例店铺"))
+        assertTrue(user.text!!.contains("规格/型号：军绿 XL"))
+        assertTrue(user.text!!.contains("平台：淘宝"))
+        assertTrue(user.text!!.contains("商品链接：https://item.example.test/product/77"))
+    }
+
     private class FakeLlm(
         private val response: String,
         private val rejectImageOnce: Boolean = false

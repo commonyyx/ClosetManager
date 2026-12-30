@@ -74,9 +74,45 @@ class OrderEnrichmentService(
     private val secrets: SecretStore,
     private val preferences: AppPreferences
 ) {
-    fun isEnriched(item: ItemEntity): Boolean = item.notes?.contains(AI_MARKER) == true
+    fun isEnriched(item: ItemEntity): Boolean = OrderNotes.isAiEnriched(item.notes)
+
+    /** Eligible for the generic per-item / one-click action: notes contain a link, not enriched yet. */
+    fun isAiEligible(item: ItemEntity): Boolean = OrderNotes.isAiEligible(item.notes)
 
     suspend fun existingItemsByFingerprint(): Map<String, ItemEntity> = orderImportService.existingItemsByFingerprint()
+
+    /**
+     * Rebuilds the minimal order row for an already-saved item using its structured notes
+     * (link/shop/spec/platform/status), so generic items can be enriched without re-importing a file.
+     */
+    fun rowForItem(item: ItemEntity): ParsedOrderRow {
+        val notes = item.notes
+        return ParsedOrderRow(
+            index = 0,
+            fingerprint = OrderCsvParser.extractFingerprint(notes) ?: item.id,
+            title = item.name,
+            orderId = OrderNotes.field(notes, "订单号"),
+            subOrderId = OrderNotes.field(notes, "子订单"),
+            unitPriceFen = item.priceFen,
+            quantity = 1,
+            purchasedAt = item.purchasedAt,
+            imageUrl = null,
+            productUrl = OrderNotes.extractLink(notes),
+            shop = OrderNotes.field(notes, "店铺"),
+            spec = OrderNotes.field(notes, "规格") ?: item.size,
+            status = OrderNotes.field(notes, "状态"),
+            platform = OrderNotes.field(notes, "平台"),
+            categoryGuess = null,
+            orderClosed = false,
+            sizeGuess = item.size
+        )
+    }
+
+    /** Enrich one existing wardrobe item (item-detail button or the wardrobe one-click batch). */
+    suspend fun enrichItem(itemId: String): OrderEnrichmentOutcome {
+        val item = wardrobe.getItem(itemId) ?: throw AiException("衣物不存在或已被删除", "ITEM_NOT_FOUND")
+        return enrich(rowForItem(item), itemId)
+    }
 
     suspend fun enrich(row: ParsedOrderRow, itemId: String): OrderEnrichmentOutcome {
         val item = wardrobe.getItem(itemId) ?: throw AiException("衣物不存在或已被删除", "ITEM_NOT_FOUND")
@@ -310,7 +346,7 @@ class OrderEnrichmentService(
         } ?: emptyList()
 
     companion object {
-        const val AI_MARKER = "AI补全"
+        const val AI_MARKER = OrderNotes.AI_MARKER
         const val AI_MARKER_PREFIX = "$AI_MARKER:"
 
         private val SYSTEM_PROMPT = """

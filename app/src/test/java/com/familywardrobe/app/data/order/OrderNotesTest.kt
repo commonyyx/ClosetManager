@@ -1,0 +1,35 @@
+package com.familywardrobe.app.data.order
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OrderNotesTest {
+    private val notes = "订单指纹:0123456789abcdef0123 · 来源:订单导入 · 平台:京东 · 店铺:示例官方旗舰店 · " +
+        "规格:黑色 XL · 订单号:9202600000000000001 · 状态:交易成功 · 链接:https://item.jd.com/10080.html · " +
+        "AI补全:0.95 · 待核对:材质"
+
+    @Test
+    fun extractsProductLinkAndStructuredFieldsFromNotes() {
+        assertEquals("https://item.jd.com/10080.html", OrderNotes.extractLink(notes))
+        assertEquals("京东", OrderNotes.field(notes, "平台"))
+        assertEquals("示例官方旗舰店", OrderNotes.field(notes, "店铺"))
+        assertEquals("黑色 XL", OrderNotes.field(notes, "规格"))
+        assertEquals("交易成功", OrderNotes.field(notes, "状态"))
+        assertTrue(OrderNotes.isAiEnriched(notes))
+        assertFalse(OrderNotes.isAiEligible(notes))
+    }
+
+    @Test
+    fun eligibilityRequiresAProductLinkAndNoEnrichmentMarker() {
+        assertNull(OrderNotes.extractLink("订单指纹:0123456789abcdef0123 · 来源:订单导入"))
+        assertFalse(OrderNotes.isAiEligible("订单指纹:0123456789abcdef0123 · 来源:订单导入"))
+        assertFalse(OrderNotes.isAiEnriched("订单指纹:0123456789abcdef0123 · 来源:订单导入"))
+        val eligible = "订单指纹:0123456789abcdef0123 · 来源:订单导入 · 链接:https://item.example.test/1"
+        assertTrue(OrderNotes.isAiEligible(eligible))
+        assertEquals("https://item.example.test/1", OrderNotes.extractLink("链接:https://item.example.test/1。"))
+        assertTrue(OrderNotes.isAiEligible("AI补全:0.80 · 链接:https://item.example.test/1").not())
+    }
+}

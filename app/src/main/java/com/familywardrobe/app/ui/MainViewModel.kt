@@ -91,6 +91,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val _orderImport = MutableStateFlow(OrderImportState())
     val orderImport: StateFlow<OrderImportState> = _orderImport.asStateFlow()
 
+    private val _aiFill = MutableStateFlow(AiFillState())
+    val aiFill: StateFlow<AiFillState> = _aiFill.asStateFlow()
+
     private val _excludedByMember = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
 
     private val eventChannel = Channel<String>(Channel.BUFFERED)
@@ -99,6 +102,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private var aiJob: Job? = null
     private var importJob: Job? = null
     private var orderEnrichCancelRequested = false
+    private var aiFillCancelRequested = false
 
     private data class BoardRaw(
         val prefs: AppPrefs = AppPrefs(),
@@ -774,6 +778,125 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 }
                 eventChannel.trySend(message)
             }
+        }
+    }
+
+    // ---------- AI 补全（已保存衣物：单件 / 一键） ----------
+
+    private suspend fun activeMemberIds(): Set<String> =
+        runCatching { container.memberRepository.activeMembers.first().map { it.id }.toSet() }.getOrDefault(emptySet())
+
+    private fun aiEnrichmentMessage(e: Exception): String =
+        e.message?.takeIf { it.isNotBlank() } ?: "AI 补全失败，请稍后重试"
+
+    fun enrichItemWithAi(itemId: String) {
+        if (_aiFill.value.running) {
+            eventChannel.trySend("AI 补全正在进行中，请稍候")
+            return
+        }
+        viewModelScope.launch {
+            if (!isAiEnrichmentReady()) {
+                eventChannel.trySend("请先在设置里配置 AI 并完成能力检查")
+                return@launch
+            }
+            val item = runCatching { container.wardrobeRepository.getItem(itemId) }.getOrNull()
+            if (item == null) {
+                eventChannel.trySend("衣物不存在或已被删除")
+                return@launch
+            }
+            if (item.memberId !in activeMemberIds()) {
+                eventChannel.trySend("这件衣物的成员已归档，恢复成员后可补全")
+                return@launch
+            }
+            if (container.orderEnrichmentService.isEnriched(item)) {
+                eventChannel.trySend("这件衣物已 AI 补全")
+                return@launch
+            }
+            if (!container.orderEnrichmentService.isAiEligible(item)) {
+                eventChannel.trySend("备注里没有商品链接，暂时无法自动补全")
+                return@launch
+            }
+            _aiFill.value = AiFillState(
+                running = true,
+                current = 0,
+                total = 1,
+                runningItemId = itemId,
+                progress = "AI 补全中：${item.name.take(18)}…"
+            )
+            try {
+                container.orderEnrichmentService.enrichItem(itemId)
+                eventChannel.trySend("已为「${item.name.take(14)}」补全衣物信息")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                eventChannel.trySend(aiEnrichmentMessage(e))
+            } finally {
+                _aiFill.value = AiFillState()
+            }
+        }
+    }
+
+    fun enrichAllItemsWithAi() {
+        if (_aiFill.value.running) {
+            eventChannel.trySend("AI 补全正在进行中，请稍候")
+            return
+        }
+        viewModelScope.launch {
+            if (!isAiEnrichmentReady()) {
+                eventChannel.trySend("请先在设置里配置 AI 并完成能力检查")
+                return@launch
+            }
+            val activeIds = activeMemberIds()
+            val targets = runCatching {
+                container.wardrobeRepository.wardrobeItems.first().filter { item ->
+                    item.memberId in activeIds && container.orderEnrichmentService.isAiEligible(item)
+                }
+            }.getOrDefault(emptyList())
+            if (targets.isEmpty()) {
+                eventChannel.trySend("没有需要 AI 补全的已导入衣物（备注含商品链接且未补全的才会处理）")
+                return@launch
+            }
+            aiFillCancelRequested = false
+            var success = 0
+            var failed = 0
+            var fatalMessage: String? = null
+            _aiFill.value = AiFillState(running = true, current = 0, total = targets.size, progress = "准备 AI 补全…")
+            try {
+                for ((index, item) in targets.withIndex()) {
+                    if (aiFillCancelRequested || fatalMessage != null) break
+                    _aiFill.value = AiFillState(
+                        running = true,
+                        current = index + 1,
+                        total = targets.size,
+                        runningItemId = item.id,
+                        progress = "AI 补全 ${index + 1}/${targets.size}：${item.name.take(16)}…"
+                    )
+                    try {
+                        container.orderEnrichmentService.enrichItem(item.id)
+                        success++
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        failed++
+                        fatalMessage = fatalEnrichmentError(e)
+                    }
+                }
+            } finally {
+                val parts = mutableListOf("AI 补全完成：成功 $success 件")
+                if (failed > 0) parts += "失败 $failed 件"
+                if (aiFillCancelRequested) parts += "已手动停止"
+                fatalMessage?.let { parts += "AI 已停止：$it" }
+                val message = parts.joinToString("，")
+                _aiFill.value = AiFillState(running = false, current = success + failed, total = targets.size)
+                eventChannel.trySend(message)
+            }
+        }
+    }
+
+    fun cancelAiFill() {
+        aiFillCancelRequested = true
+        if (_aiFill.value.running) {
+            _aiFill.value = _aiFill.value.copy(progress = "正在停止 AI 补全（当前这件完成后停止）…")
         }
     }
 

@@ -48,3 +48,12 @@ data class ComposerState(
     val progress: String? = null,
     val conversationOpen: Boolean = false
 )
+
+/** Progress for the generic "AI 补全" actions on already-saved wardrobe items. */
+data class AiFillState(
+    val running: Boolean = false,
+    val current: Int = 0,
+    val total: Int = 0,
+    val runningItemId: String? = null,
+    val progress: String? = null
+)
