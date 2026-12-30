@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -376,6 +377,7 @@ fun ItemDetailScreen(state: MainUiState, viewModel: MainViewModel, itemId: Strin
     val aiFill by viewModel.aiFill.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var confirmArchive by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     var opError by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("衣物详情", onBack = viewModel::back) {
@@ -521,6 +523,12 @@ fun ItemDetailScreen(state: MainUiState, viewModel: MainViewModel, itemId: Strin
                 onClick = { confirmArchive = true },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("归档这件衣物") }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { confirmDelete = true },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+            ) { Text("删除这件衣物") }
             Spacer(Modifier.height(30.dp))
         }
     }
@@ -540,6 +548,26 @@ fun ItemDetailScreen(state: MainUiState, viewModel: MainViewModel, itemId: Strin
                 }) { Text("归档") }
             },
             dismissButton = { TextButton(onClick = { confirmArchive = false }) { Text("取消") } }
+        )
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("删除这件衣物？") },
+            text = {
+                Text("将永久删除「${item.name.take(24)}」及其照片，并移除它与搭配、穿着记录的关联；不会影响其他衣物。此操作不可恢复。")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    scope.launch {
+                        viewModel.deleteItemPermanently(item.id)
+                            .onSuccess { viewModel.back() }
+                            .onFailure { opError = it.message ?: "删除失败" }
+                    }
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } }
         )
     }
 }

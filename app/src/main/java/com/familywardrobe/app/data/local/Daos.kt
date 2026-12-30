@@ -26,6 +26,9 @@ interface MemberDao {
 
     @Update
     suspend fun update(entity: MemberEntity)
+
+    @Query("DELETE FROM members WHERE id = :id")
+    suspend fun deleteById(id: String)
 }
 
 @Dao
@@ -56,6 +59,15 @@ interface ItemDao {
 
     @Query("SELECT COUNT(*) FROM wear_log_items WHERE itemId = :itemId")
     suspend fun wearReferenceCount(itemId: String): Int
+
+    @Query("SELECT * FROM items WHERE memberId = :memberId")
+    suspend fun byMember(memberId: String): List<ItemEntity>
+
+    @Query("SELECT COUNT(*) FROM items WHERE memberId = :memberId")
+    suspend fun countByMember(memberId: String): Int
+
+    @Query("DELETE FROM items WHERE memberId = :memberId")
+    suspend fun deleteByMember(memberId: String)
 }
 
 @Dao
@@ -77,6 +89,9 @@ interface ItemPhotoDao {
 
     @Query("DELETE FROM item_photos WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM item_photos WHERE itemId IN (SELECT id FROM items WHERE memberId = :memberId)")
+    suspend fun deleteForMember(memberId: String)
 }
 
 @Dao
@@ -92,6 +107,21 @@ interface OutfitDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertItems(items: List<OutfitItemEntity>)
+
+    @Query("DELETE FROM outfit_items WHERE itemId = :itemId")
+    suspend fun deleteItemsByItem(itemId: String)
+
+    @Query("DELETE FROM outfit_items WHERE itemId IN (SELECT id FROM items WHERE memberId = :memberId)")
+    suspend fun deleteItemsByMemberItems(memberId: String)
+
+    @Query("DELETE FROM outfit_items WHERE outfitId IN (SELECT id FROM outfits WHERE memberId = :memberId)")
+    suspend fun deleteItemsForMember(memberId: String)
+
+    @Query("DELETE FROM outfits WHERE memberId = :memberId")
+    suspend fun deleteByMember(memberId: String)
+
+    @Query("DELETE FROM outfits WHERE id NOT IN (SELECT DISTINCT outfitId FROM outfit_items)")
+    suspend fun deleteEmpty()
 }
 
 @Dao
@@ -104,6 +134,24 @@ interface WearLogDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertItems(items: List<WearLogItemEntity>)
+
+    @Query("SELECT itemId FROM wear_log_items WHERE wearLogId = :wearLogId")
+    suspend fun itemIds(wearLogId: String): List<String>
+
+    @Query("DELETE FROM wear_log_items WHERE itemId = :itemId")
+    suspend fun deleteItemsByItem(itemId: String)
+
+    @Query("DELETE FROM wear_log_items WHERE itemId IN (SELECT id FROM items WHERE memberId = :memberId)")
+    suspend fun deleteItemsByMemberItems(memberId: String)
+
+    @Query("DELETE FROM wear_log_items WHERE wearLogId IN (SELECT id FROM wear_logs WHERE memberId = :memberId)")
+    suspend fun deleteItemsForMember(memberId: String)
+
+    @Query("DELETE FROM wear_logs WHERE memberId = :memberId")
+    suspend fun deleteByMember(memberId: String)
+
+    @Query("DELETE FROM wear_logs WHERE id NOT IN (SELECT DISTINCT wearLogId FROM wear_log_items)")
+    suspend fun deleteEmpty()
 }
 
 @Dao
@@ -125,6 +173,15 @@ interface CaptureDao {
 
     @Update
     suspend fun update(entity: CaptureEntity)
+
+    @Query("UPDATE captures SET resultItemId = NULL WHERE resultItemId = :itemId")
+    suspend fun clearResultItem(itemId: String)
+
+    @Query("UPDATE captures SET resultItemId = NULL WHERE resultItemId IN (SELECT id FROM items WHERE memberId = :memberId)")
+    suspend fun clearResultItemsForMember(memberId: String)
+
+    @Query("UPDATE captures SET memberId = NULL WHERE memberId = :memberId")
+    suspend fun clearMember(memberId: String)
 }
 
 @Dao
@@ -182,4 +239,7 @@ interface MemberFactDao {
 
     @Query("DELETE FROM member_facts WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM member_facts WHERE memberId = :memberId")
+    suspend fun deleteByMember(memberId: String)
 }

@@ -462,6 +462,42 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     suspend fun archiveItem(itemId: String): Result<Boolean> =
         runCatching { container.wardrobeRepository.archiveItem(itemId) }
 
+    // ---------- Permanent deletion ----------
+
+    /** Number of items (any status) owned by a member; shown in the delete-member confirmation. */
+    suspend fun countMemberItems(memberId: String): Int =
+        runCatching { container.deletionRepository.countItemsOfMember(memberId) }.getOrDefault(0)
+
+    private suspend fun deletePhotoFiles(paths: List<String>) {
+        if (paths.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            paths.distinct().forEach { path ->
+                runCatching { container.photoStore.absolutePath(path).delete() }
+            }
+        }
+    }
+
+    /** Permanently deletes one item and its photos; outfit/wear references are cleaned in the DB. */
+    suspend fun deleteItemPermanently(itemId: String): Result<Unit> = runCatching {
+        val deleted = container.deletionRepository.deleteItem(itemId)
+            ?: error("衣物不存在或已被删除")
+        deletePhotoFiles(deleted.photoPaths)
+        _excludedByMember.update { map -> map.mapValues { it.value - itemId } }
+        eventChannel.trySend("已删除「${deleted.itemName.take(14)}」")
+        Unit
+    }
+
+    /** Permanently deletes a member, all of their items/photos, facts and outfit/wear records. */
+    suspend fun deleteMemberPermanently(memberId: String): Result<Unit> = runCatching {
+        val deleted = container.deletionRepository.deleteMember(memberId)
+            ?: error("成员不存在或已被删除")
+        deletePhotoFiles(deleted.photoPaths)
+        _excludedByMember.update { it - memberId }
+        val extra = if (deleted.deletedItems > 0) "及其 ${deleted.deletedItems} 件衣物" else ""
+        eventChannel.trySend("已删除成员「${deleted.memberName}」$extra")
+        Unit
+    }
+
     // ---------- Order CSV import ----------
 
     private suspend fun isAiEnrichmentReady(): Boolean {

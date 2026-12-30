@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,6 +36,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -208,7 +210,12 @@ fun MemberDetailScreen(state: MainUiState, viewModel: MainViewModel, memberId: S
     var addingFact by remember { mutableStateOf(false) }
     var deletingFact by remember { mutableStateOf<MemberFactEntity?>(null) }
     var confirmArchive by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var memberItemCount by remember { mutableStateOf<Int?>(null) }
     var opError by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(member.id) {
+        memberItemCount = viewModel.countMemberItems(member.id)
+    }
     val prefs = parseMemberPreferences(member.preferencesJson)
     val sizes = parseStringMap(member.sizesJson)
     val avoidances = parseStringList(member.avoidancesJson)
@@ -334,6 +341,12 @@ fun MemberDetailScreen(state: MainUiState, viewModel: MainViewModel, memberId: S
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("归档这位成员") }
             }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { confirmDelete = true },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+            ) { Text("删除这位成员") }
             Spacer(Modifier.height(30.dp))
         }
     }
@@ -399,6 +412,31 @@ fun MemberDetailScreen(state: MainUiState, viewModel: MainViewModel, memberId: S
                 }) { Text("归档") }
             },
             dismissButton = { TextButton(onClick = { confirmArchive = false }) { Text("取消") } }
+        )
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("删除${member.name}？") },
+            text = {
+                val warning = when (val count = memberItemCount) {
+                    null -> "将永久删除成员「${member.name}」及其名下全部衣物，以及这些衣物的照片、相关搭配与穿着记录、成员档案事实和偏好设置；不会影响其他成员。此操作不可恢复。"
+                    0 -> "将永久删除成员「${member.name}」及其成员档案事实和偏好设置；名下没有衣物，不会影响其他成员。此操作不可恢复。"
+                    else -> "将永久删除成员「${member.name}」、其名下 $count 件衣物（含已归档/已出售），以及这些衣物的照片、相关搭配与穿着记录、成员档案事实和偏好设置；不会影响其他成员。此操作不可恢复。"
+                }
+                Text(warning)
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    scope.launch {
+                        viewModel.deleteMemberPermanently(member.id)
+                            .onSuccess { viewModel.back() }
+                            .onFailure { opError = it.message ?: "删除失败" }
+                    }
+                }) { Text("删除成员", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } }
         )
     }
 }

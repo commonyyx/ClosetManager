@@ -13,6 +13,7 @@ import com.familywardrobe.app.data.order.OrderImportService
 import com.familywardrobe.app.data.photo.PhotoStore
 import com.familywardrobe.app.data.prefs.AppPreferences
 import com.familywardrobe.app.data.repo.ConversationRepository
+import com.familywardrobe.app.data.repo.DeletionRepository
 import com.familywardrobe.app.data.repo.MemberRepository
 import com.familywardrobe.app.data.repo.WardrobeRepository
 import com.familywardrobe.app.data.repo.WeatherRepository
@@ -46,6 +47,7 @@ class AppContainer(context: Context) {
         preferences = preferences
     )
     val wardrobeRepository = WardrobeRepository(database)
+    val deletionRepository = DeletionRepository(database, preferences)
     val conversationRepository = ConversationRepository(database)
     val weatherRepository = WeatherRepository()
 
