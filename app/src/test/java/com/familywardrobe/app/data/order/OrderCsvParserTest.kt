@@ -243,6 +243,23 @@ class OrderCsvParserTest {
     }
 
     @Test
+    fun extractsSizeFromSpecAndOnlyExplicitTitleMentions() {
+        assertEquals("M", OrderCsvParser.extractSize("米白色 M", "女装 摇粒绒开衫"))
+        assertEquals("XL", OrderCsvParser.extractSize("黑色 XL", null))
+        assertEquals("2XL", OrderCsvParser.extractSize("黑色2XL", null))
+        assertEquals("43", OrderCsvParser.extractSize("灰黑;43", "特步男鞋"))
+        assertEquals("42.5", OrderCsvParser.extractSize("黑/大红/安踏白;42.5", null))
+        assertEquals("90cm", OrderCsvParser.extractSize("萌小鹿 90cm", null))
+        assertEquals("110cm", OrderCsvParser.extractSize("黑/灰 110cm", null))
+        assertEquals("30", OrderCsvParser.extractSize("能量红 30码", null))
+        assertEquals("均码", OrderCsvParser.extractSize("均码", null))
+        assertEquals("XL", OrderCsvParser.extractSize(null, "男士保暖外套 XL码"))
+        assertNull(OrderCsvParser.extractSize("黑色", "2026新款"))
+        assertNull(OrderCsvParser.extractSize("颜色分类：黑色", null))
+        assertNull(OrderCsvParser.extractSize(null, "2026新款女士风衣"))
+    }
+
+    @Test
     fun demoOrderFilesProduceACompleteShowcaseWardrobe() {
         val dir = listOf(java.io.File("../samples/order-import"), java.io.File("samples/order-import"))
             .firstOrNull { it.isDirectory } ?: return
@@ -261,6 +278,7 @@ class OrderCsvParserTest {
         assertTrue("demo orders should all be preselected", all.all { OrderCsvParser.isDefaultSelected(it, false) })
         assertTrue("demo orders should carry a public image url", all.all { it.imageUrl?.startsWith("https://") == true })
         assertTrue("demo orders come from JD product links", all.all { it.platform == "京东" })
+        assertTrue("demo orders should have a deterministic size from spec", all.all { !it.sizeGuess.isNullOrBlank() })
         assertEquals(30, all.map { it.fingerprint }.distinct().size)
         assertEquals(59900L, men.rows.first().unitPriceFen)
         assertEquals("黑色 XL", men.rows.first().spec)

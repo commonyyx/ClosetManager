@@ -83,6 +83,7 @@ fun ItemFormScreen(state: MainUiState, viewModel: MainViewModel, screen: AppScre
     var formality by remember(screen.itemId) { mutableStateOf(existing?.formality) }
     var status by remember(screen.itemId) { mutableStateOf(existing?.status ?: ItemStatus.IN_USE) }
     var brand by remember(screen.itemId) { mutableStateOf(existing?.brand.orEmpty()) }
+    var size by remember(screen.itemId) { mutableStateOf(existing?.size.orEmpty()) }
     var priceText by remember(screen.itemId) {
         mutableStateOf(existing?.priceFen?.let { BigDecimal(it).divide(BigDecimal(100)).stripTrailingZeros().toPlainString() }.orEmpty())
     }
@@ -233,13 +234,23 @@ fun ItemFormScreen(state: MainUiState, viewModel: MainViewModel, screen: AppScre
                 }
             }
             Spacer(Modifier.height(10.dp))
-            OutlinedTextField(
-                value = brand,
-                onValueChange = { brand = it },
-                label = { Text("品牌（可选）") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = brand,
+                    onValueChange = { brand = it },
+                    label = { Text("品牌（可选）") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = size,
+                    onValueChange = { if (it.length <= 24) size = it },
+                    label = { Text("尺码（可选）") },
+                    placeholder = { Text("如 M、XL、42") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -321,6 +332,7 @@ fun ItemFormScreen(state: MainUiState, viewModel: MainViewModel, screen: AppScre
                         warmth = warmth,
                         formality = formality,
                         brand = brand.trim().takeIf { it.isNotEmpty() },
+                        size = size.trim().takeIf { it.isNotEmpty() },
                         priceFen = priceFen,
                         purchasedAt = purchasedAt,
                         location = location.trim().takeIf { it.isNotEmpty() },

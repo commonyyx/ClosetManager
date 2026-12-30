@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +25,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -116,7 +118,7 @@ private fun EmptyOrderImportContent(state: OrderImportState, onPick: () -> Unit)
                 Text("从历史订单批量添加衣物", style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "选择电商买家订单导出的 CSV 或 XLSX 文件。App 只在本机解析，不上传原始文件；只读取商品名称、价格、数量、下单日期、商品主图/商品链接、店铺、规格、订单编号等用于衣橱记录的列，收件人、电话、地址等列会被忽略。",
+                    "选择电商买家订单导出的 CSV 或 XLSX 文件。App 只在本机解析文件、不上传原始文件；只读取商品名称、价格、数量、下单日期、商品主图/商品链接、店铺、规格、订单编号等用于衣橱记录的列，收件人、电话、地址等列会被忽略且不会发送给 AI。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -128,7 +130,7 @@ private fun EmptyOrderImportContent(state: OrderImportState, onPick: () -> Unit)
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "导入不会调用 AI：直接保存订单里的商品名称、价格、购买时间与图片，并根据标题粗略猜测品类；颜色/季节等细节可导入后在衣物详情中修改。订单里常混有零食、数码等非衣物，默认只勾选「疑似衣物且未关闭」的行，其余需手动勾选。",
+                    "默认先按表格字段保存（不调用 AI），并根据标题粗略猜测品类、从规格中提取尺码。配置 AI 后可在预览页开启「AI 补全」：把该商品的标题、规格、链接与主图发送给你在 App 内配置的模型，自动找主图并补全品类/颜色/季节/厚薄/正式度/品牌/尺码/材质；淘宝/天猫等需登录的商品页无法免登录取图。订单里常混有零食、数码等非衣物，默认只勾选「疑似衣物且未关闭」的行，其余需手动勾选。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -184,7 +186,7 @@ private fun OrderImportPreview(state: MainUiState, orderState: OrderImportState,
             Column(Modifier.padding(14.dp)) {
                 Text(orderState.fileName ?: "订单 CSV", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "唯一商品 ${orderState.rows.size} 条（疑似衣物 ${orderState.likelyWardrobeCount} 条，疑似非衣物 ${orderState.nonClothingCount} 条，交易关闭 ${orderState.closedOrderCount} 条）；文件内重复 ${orderState.duplicateRows} 条已忽略；已在衣橱 ${orderState.alreadyImportedCount} 条（默认不导入）；格式 ${orderState.encoding ?: "?"}",
+                    "唯一商品 ${orderState.rows.size} 条（疑似衣物 ${orderState.likelyWardrobeCount} 条，疑似非衣物 ${orderState.nonClothingCount} 条，交易关闭 ${orderState.closedOrderCount} 条）；文件内重复 ${orderState.duplicateRows} 条已忽略；已在衣橱 ${orderState.alreadyImportedCount} 条（其中已 AI 补全 ${orderState.enrichedRowCount} 条）；格式 ${orderState.encoding ?: "?"}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -217,7 +219,37 @@ private fun OrderImportPreview(state: MainUiState, orderState: OrderImportState,
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("AI 补全", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    if (orderState.aiAvailable) {
+                        "对勾选的衣物逐件调用 AI（每件约 1 次）：从已有图/公开商品链接找主图，补全品类、颜色、季节、厚薄、正式度、品牌、尺码、材质；已有值不会被覆盖。"
+                    } else {
+                        "配置 AI 并完成能力检查后可用：自动找主图并补全季节、厚薄、尺码、品牌等。当前仅按表格字段保存。"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Switch(
+                checked = orderState.enrichWithAi && orderState.aiAvailable,
+                onCheckedChange = { viewModel.setOrderImportAi(it) },
+                enabled = orderState.aiAvailable && !orderState.busy
+            )
+        }
+        if (orderState.aiAvailable && orderState.pendingEnrichCount > 0) {
+            TextButton(
+                onClick = { viewModel.enrichAlreadyImportedOrders() },
+                enabled = !orderState.busy
+            ) { Text("AI 补全已导入的 ${orderState.pendingEnrichCount} 件") }
+        }
+        Spacer(Modifier.height(4.dp))
         Text("归属成员（整批导入）", style = MaterialTheme.typography.labelLarge)
         if (activeMembers.isEmpty()) {
             Text("还没有家庭成员，请先在“家庭成员”中添加。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -233,7 +265,7 @@ private fun OrderImportPreview(state: MainUiState, orderState: OrderImportState,
                         selected = orderState.memberId == member.id,
                         onClick = { viewModel.selectOrderImportMember(member.id) },
                         label = { Text(member.name) },
-                        enabled = !orderState.importing
+                        enabled = !orderState.busy
                     )
                 }
             }
@@ -249,11 +281,11 @@ private fun OrderImportPreview(state: MainUiState, orderState: OrderImportState,
             )
             TextButton(
                 onClick = { viewModel.selectAllOrderImportRows(true) },
-                enabled = !orderState.importing && orderState.selectableCount > 0
+                enabled = !orderState.busy && orderState.selectableCount > 0
             ) { Text("选疑似衣物") }
             TextButton(
                 onClick = { viewModel.selectAllOrderImportRows(false) },
-                enabled = !orderState.importing && orderState.selectableCount > 0
+                enabled = !orderState.busy && orderState.selectableCount > 0
             ) { Text("全不选") }
         }
         Row(
@@ -265,7 +297,7 @@ private fun OrderImportPreview(state: MainUiState, orderState: OrderImportState,
                 selected = onlyLikely,
                 onClick = { onlyLikely = !onlyLikely },
                 label = { Text(if (onlyLikely) "只看疑似衣物（${visibleRows.size}/${orderState.rows.size}）" else "只看疑似衣物（${orderState.likelyWardrobeCount}/${orderState.rows.size}）") },
-                enabled = !orderState.importing
+                enabled = !orderState.busy
             )
             if (orderState.done) {
                 Text("已导入 ${orderState.importedCount} 件", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
@@ -281,22 +313,31 @@ private fun OrderImportPreview(state: MainUiState, orderState: OrderImportState,
             items(visibleRows, key = { it.key }) { row ->
                 OrderImportRowCard(
                     row = row,
-                    enabled = !orderState.importing && !orderState.parsing,
+                    enabled = !orderState.busy,
                     onToggle = { viewModel.toggleOrderImportRow(row.key) }
                 )
             }
         }
-        if (orderState.importing) {
+        if (orderState.importing || orderState.enriching) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (!orderState.progress.isNullOrBlank()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    orderState.progress.orEmpty(),
+                    orderState.progress.orEmpty().ifBlank { "处理中…" },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.weight(1f).padding(top = 4.dp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (orderState.enriching) {
+                    TextButton(
+                        onClick = viewModel::cancelOrderImportEnrichment,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                    ) { Text("停止 AI") }
+                }
             }
         }
         Row(
@@ -307,16 +348,22 @@ private fun OrderImportPreview(state: MainUiState, orderState: OrderImportState,
         ) {
             OutlinedButton(
                 onClick = { viewModel.resetOrderImport() },
-                enabled = !orderState.importing,
+                enabled = !orderState.busy,
                 modifier = Modifier.weight(1f)
             ) { Text("重新选择") }
             Button(
                 onClick = { viewModel.importSelectedOrders() },
-                enabled = !orderState.importing && !orderState.parsing && orderState.selectedCount > 0 &&
+                enabled = !orderState.busy && orderState.selectedCount > 0 &&
                     orderState.memberId != null && activeMembers.any { it.id == orderState.memberId },
                 modifier = Modifier.weight(1f)
             ) {
-                Text(if (orderState.importing) "导入中…" else "导入所选 ${orderState.selectedCount} 件")
+                Text(
+                    when {
+                        orderState.enriching -> "AI 补全中…"
+                        orderState.importing -> "导入中…"
+                        else -> "导入所选 ${orderState.selectedCount} 件"
+                    }
+                )
             }
         }
     }
@@ -359,15 +406,17 @@ private fun OrderImportRowCard(row: OrderImportRowUi, enabled: Boolean, onToggle
                 }
                 val tags = buildList {
                     row.row.categoryGuess?.let { add("猜测品类：${Categories.label(it)}") } ?: add("疑似非衣物")
+                    row.row.sizeGuess?.let { add("尺码 $it") }
                     if (row.row.orderClosed) add("交易关闭")
                     if (row.row.imageUrl.isNullOrBlank()) add("无主图链接") else add("含主图链接")
                     if (row.row.quantity > 1) add("数量×${row.row.quantity}")
-                    if (row.alreadyImported) add("已导入过")
+                    if (row.enriched) add("AI 已补全") else if (row.alreadyImported) add("可 AI 补全 · 已导入过")
                 }.joinToString(" · ")
                 Text(
                     tags,
                     style = MaterialTheme.typography.bodySmall,
                     color = when {
+                        row.enriched -> MaterialTheme.colorScheme.primary
                         row.alreadyImported -> MaterialTheme.colorScheme.tertiary
                         row.row.categoryGuess == null || row.row.orderClosed -> MaterialTheme.colorScheme.error
                         else -> MaterialTheme.colorScheme.onSurfaceVariant

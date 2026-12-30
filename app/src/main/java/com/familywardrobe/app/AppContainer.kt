@@ -8,6 +8,7 @@ import com.familywardrobe.app.ai.OpenAiCompatibleClient
 import com.familywardrobe.app.core.security.AndroidSecretStore
 import com.familywardrobe.app.data.link.HttpLinkPreviewFetcher
 import com.familywardrobe.app.data.local.AppDatabase
+import com.familywardrobe.app.data.order.OrderEnrichmentService
 import com.familywardrobe.app.data.order.OrderImportService
 import com.familywardrobe.app.data.photo.PhotoStore
 import com.familywardrobe.app.data.prefs.AppPreferences
@@ -33,7 +34,7 @@ class AppContainer(context: Context) {
         appContext,
         AppDatabase::class.java,
         "wardrobe.db"
-    ).build()
+    ).addMigrations(AppDatabase.MIGRATION_1_2).build()
 
     val preferences = AppPreferences(appContext)
     val photoStore = PhotoStore(appContext)
@@ -76,6 +77,14 @@ class AppContainer(context: Context) {
     val llmClient: LlmClient = OpenAiCompatibleClient()
     val linkPreviewFetcher = HttpLinkPreviewFetcher()
     val orderImportService = OrderImportService(wardrobeRepository, photoStore, linkPreviewFetcher)
+    val orderEnrichmentService = OrderEnrichmentService(
+        wardrobe = wardrobeRepository,
+        photos = photoStore,
+        orderImportService = orderImportService,
+        llm = llmClient,
+        secrets = secretStore,
+        preferences = preferences
+    )
     val agent = AgentOrchestrator(
         services = services,
         registry = skillRegistry,

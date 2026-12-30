@@ -26,7 +26,8 @@ data class ParsedOrderRow(
     val status: String?,
     val platform: String?,
     val categoryGuess: String?,
-    val orderClosed: Boolean = false
+    val orderClosed: Boolean = false,
+    val sizeGuess: String? = null
 )
 
 data class OrderCsvParseResult(
@@ -75,6 +76,13 @@ object OrderCsvParser {
     private val dateRegex = Regex("""(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?""")
     private val fingerprintRegex = Regex("""订单指纹:([0-9a-f]{20})""")
     private val whitespaceAny = Regex("""\s+""")
+    private val sizeTokenRegex = Regex(
+        """(?<![A-Za-z0-9])(6XL|5XL|4XL|3XL|2XL|XXXL|XXL|XL|XS|S|M|L)(?![A-Za-z0-9])""",
+        RegexOption.IGNORE_CASE
+    )
+    private val cmSizeRegex = Regex("""(\d{2,3}(?:\.\d)?)\s*cm""", RegexOption.IGNORE_CASE)
+    private val trailingNumericSizeRegex = Regex("""(?:^|[;；,，/、\s])(\d{2,3}(?:\.5)?)(?:\s*(?:码|号))?\s*$""")
+    private val titleNumericSizeRegex = Regex("""(?<![A-Za-z0-9])(\d{2,3}(?:\.5)?)\s*(?:码|号)(?![A-Za-z0-9])""")
 
     /**
      * Non-clothing signals that would otherwise collide with wardrobe keywords
@@ -165,7 +173,8 @@ object OrderCsvParser {
                 status = cell(row, columns["status"]),
                 platform = cell(row, columns["platform"]) ?: inferPlatform(productUrl),
                 categoryGuess = guessCategory(title),
-                orderClosed = isClosedStatus(cell(row, columns["status"]))
+                orderClosed = isClosedStatus(cell(row, columns["status"])),
+                sizeGuess = extractSize(cell(row, columns["spec"]), title)
             )
         }
         if (rows.isEmpty()) throw IllegalArgumentException("文件中没有可导入的有效商品行")
@@ -190,6 +199,38 @@ object OrderCsvParser {
     /** Only likely clothing rows from completed orders are preselected; everything else needs a manual tick. */
     fun isDefaultSelected(row: ParsedOrderRow, alreadyImported: Boolean): Boolean =
         !alreadyImported && !row.orderClosed && row.categoryGuess != null
+
+    /**
+     * Deterministic first pass for size from the order's spec/model column, then a cautious title
+     * fallback (only explicit "XL码"/"90cm"-style mentions). Returns null rather than guessing.
+     */
+    fun extractSize(spec: String?, title: String?): String? {
+        val s = spec?.trim().orEmpty()
+        if (s.isNotEmpty()) {
+            if (s.contains("均码") || s.equals("free", ignoreCase = true) || s.equals("free size", ignoreCase = true)) return "均码"
+            sizeTokenRegex.findAll(s).lastOrNull()?.let { return it.value.uppercase() }
+            cmSizeRegex.find(s)?.let { return it.groupValues[1] + "cm" }
+            trailingNumericSizeRegex.find(s)?.let { match ->
+                val value = match.groupValues[1]
+                val number = value.toDoubleOrNull()
+                if (number != null && number >= 20.0 && number <= 60.0) return value
+            }
+        }
+        val t = title?.trim().orEmpty()
+        if (t.isNotEmpty()) {
+            cmSizeRegex.find(t)?.let { return it.groupValues[1] + "cm" }
+            val explicit = titleNumericSizeRegex.findAll(t).map { it.groupValues[1] }.lastOrNull { v ->
+                val n = v.toDoubleOrNull()
+                n != null && n >= 20.0 && n <= 60.0
+            }
+            if (explicit != null) return explicit
+            // 标题里的字母尺码只在紧跟“码/号”时采用，避免把颜色/型号中的单个字母当尺码。
+            val explicitLetter = Regex("""(?<![A-Za-z0-9])(6XL|5XL|4XL|3XL|2XL|XXXL|XXL|XL|XS|S|M|L)\s*(?:码|号)(?![A-Za-z0-9])""")
+                .findAll(t).lastOrNull()
+            if (explicitLetter != null) return explicitLetter.groupValues[1].uppercase()
+        }
+        return null
+    }
 
     fun buildNotes(row: ParsedOrderRow): String {
         val parts = mutableListOf("订单指纹:${row.fingerprint}", "来源:订单导入")

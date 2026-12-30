@@ -50,6 +50,7 @@ data class ItemEntity(
     val warmth: Int? = null,
     val formality: Int? = null,
     val brand: String? = null,
+    val size: String? = null,
     val priceFen: Long? = null,
     val purchasedAt: Long? = null,
     val location: String? = null,

@@ -49,6 +49,7 @@ class WardrobeSkill : SkillPack {
                 "warmth" to integerProp("厚薄 1–5，1 最薄，5 最厚", 1, 5),
                 "formality" to integerProp("正式度 1–5，1 最休闲，5 最正式", 1, 5),
                 "brand" to stringProp("品牌，不确定时不填"),
+                "size" to stringProp("尺码，如 M、XL、42、90cm；图片/资料里明确可见时才填"),
                 "priceFen" to integerProp("价格，单位分；截图无价格时不填", 0),
                 "purchasedAt" to integerProp("购买时间 epoch millis，不确定时不填", 0),
                 "location" to stringProp("存放位置，用户或截图明确提到才填"),
@@ -76,6 +77,7 @@ class WardrobeSkill : SkillPack {
                 "warmth" to integerProp("厚薄 1–5", 1, 5),
                 "formality" to integerProp("正式度 1–5", 1, 5),
                 "brand" to stringProp("品牌"),
+                "size" to stringProp("尺码"),
                 "priceFen" to integerProp("价格，分", 0),
                 "location" to stringProp("存放位置"),
                 "notes" to stringProp("备注")
@@ -335,6 +337,7 @@ class WardrobeSkill : SkillPack {
                 warmth = arguments.optInt("warmth") ?: current.warmth,
                 formality = arguments.optInt("formality") ?: current.formality,
                 brand = arguments.optString("brand") ?: current.brand,
+                size = arguments.optString("size") ?: current.size,
                 priceFen = arguments.optLong("priceFen") ?: current.priceFen,
                 location = arguments.optString("location") ?: current.location,
                 notes = arguments.optString("notes") ?: current.notes
@@ -539,6 +542,7 @@ class WardrobeSkill : SkillPack {
             warmth = arguments.optInt("warmth")?.takeIf { it in 1..5 },
             formality = arguments.optInt("formality")?.takeIf { it in 1..5 },
             brand = arguments.optString("brand")?.take(60),
+            size = arguments.optString("size")?.trim()?.takeIf { it.isNotEmpty() }?.take(24),
             priceFen = arguments.optLong("priceFen")?.takeIf { it >= 0 },
             purchasedAt = arguments.optLong("purchasedAt"),
             location = arguments.optString("location")?.take(80),

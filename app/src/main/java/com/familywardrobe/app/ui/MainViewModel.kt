@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.familywardrobe.app.AppContainer
+import com.familywardrobe.app.ai.AiException
+import com.familywardrobe.app.ai.providerConfigError
 import com.familywardrobe.app.core.AppJson
 import com.familywardrobe.app.core.decodeJsonOrNull
 import com.familywardrobe.app.data.local.CaptureEntity
@@ -96,6 +98,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     private var aiJob: Job? = null
     private var importJob: Job? = null
+    private var orderEnrichCancelRequested = false
 
     private data class BoardRaw(
         val prefs: AppPrefs = AppPrefs(),
@@ -451,6 +454,22 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     // ---------- Order CSV import ----------
 
+    private suspend fun isAiEnrichmentReady(): Boolean {
+        val key = runCatching { container.secretStore.loadApiKey() }.getOrNull() ?: return false
+        if (key.isBlank()) return false
+        val prefs = container.preferences.prefs.first()
+        if (providerConfigError(prefs.aiConfig) != null) return false
+        return decodeJsonOrNull<AiCapabilityResult>(prefs.aiCapabilitiesJson)?.ok == true
+    }
+
+    private fun fatalEnrichmentError(e: Exception): String? {
+        if (e !is AiException) return null
+        return when (e.code) {
+            "NO_API_KEY", "INVALID_CONFIG", "AUTH_ERROR", "MODEL_NOT_FOUND" -> e.message ?: "AI 配置不可用"
+            else -> null
+        }
+    }
+
     fun loadOrderCsv(fileName: String, bytes: ByteArray) {
         val displayName = fileName.substringAfterLast('/').substringAfterLast('\\').take(120).ifBlank { "订单文件" }
         if (bytes.isEmpty()) {
@@ -471,17 +490,21 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 )
                 return@launch
             }
-            val existing = runCatching { container.orderImportService.existingFingerprints() }.getOrDefault(emptySet())
+            val existingItems = runCatching { container.orderEnrichmentService.existingItemsByFingerprint() }.getOrDefault(emptyMap())
+            val aiReady = runCatching { isAiEnrichmentReady() }.getOrDefault(false)
             val activeMembers = runCatching { container.memberRepository.activeMembers.first() }.getOrDefault(emptyList())
             val selectedId = container.preferences.prefs.first().lastSelectedMemberId
             val defaultMember = activeMembers.firstOrNull { it.id == selectedId }?.id ?: activeMembers.firstOrNull()?.id
             val rows = parsed.rows.map { row ->
-                val already = row.fingerprint in existing
+                val existingItem = existingItems[row.fingerprint]
+                val already = existingItem != null
                 // 默认只勾选“疑似衣物且非交易关闭”的新行；非衣物/关闭订单仍可手动勾选。
                 OrderImportRowUi(
                     row = row,
                     alreadyImported = already,
-                    selected = OrderCsvParser.isDefaultSelected(row, already)
+                    selected = OrderCsvParser.isDefaultSelected(row, already),
+                    enriched = existingItem?.let { container.orderEnrichmentService.isEnriched(it) } == true,
+                    itemId = existingItem?.id
                 )
             }
             _orderImport.value = OrderImportState(
@@ -496,6 +519,8 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 warnings = parsed.warnings,
                 encoding = parsed.encoding,
                 memberId = defaultMember,
+                aiAvailable = aiReady,
+                enrichWithAi = aiReady,
                 message = if (activeMembers.isEmpty()) "请先添加家庭成员后再导入订单" else null
             )
         }
@@ -506,12 +531,25 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun selectOrderImportMember(memberId: String) {
-        _orderImport.update { if (it.importing) it else it.copy(memberId = memberId, message = null) }
+        _orderImport.update { if (it.busy) it else it.copy(memberId = memberId, message = null) }
+    }
+
+    fun setOrderImportAi(enabled: Boolean) {
+        _orderImport.update { state ->
+            if (state.busy || !state.aiAvailable) state else state.copy(enrichWithAi = enabled)
+        }
+    }
+
+    fun cancelOrderImportEnrichment() {
+        orderEnrichCancelRequested = true
+        if (_orderImport.value.enriching) {
+            _orderImport.update { it.copy(progress = "正在停止 AI 补全（当前这件完成后停止）…") }
+        }
     }
 
     fun toggleOrderImportRow(key: String) {
         _orderImport.update { state ->
-            if (state.importing || state.parsing) return@update state
+            if (state.busy) return@update state
             state.copy(rows = state.rows.map { row ->
                 if (row.key == key && !row.alreadyImported) row.copy(selected = !row.selected) else row
             })
@@ -520,7 +558,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     fun selectAllOrderImportRows(select: Boolean) {
         _orderImport.update { state ->
-            if (state.importing || state.parsing) return@update state
+            if (state.busy) return@update state
             state.copy(rows = state.rows.map { row ->
                 when {
                     row.alreadyImported -> row
@@ -535,13 +573,13 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun resetOrderImport() {
-        if (_orderImport.value.importing) return
+        if (_orderImport.value.busy) return
         _orderImport.value = OrderImportState()
     }
 
     fun importSelectedOrders() {
         val state = _orderImport.value
-        if (state.importing || state.parsing) return
+        if (state.busy) return
         val memberId = state.memberId
         if (memberId.isNullOrBlank()) {
             eventChannel.trySend("请先选择归属成员")
@@ -552,13 +590,18 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             eventChannel.trySend("请先勾选要导入的新商品")
             return
         }
+        val enrichEnabled = state.enrichWithAi && state.aiAvailable
+        orderEnrichCancelRequested = false
         _orderImport.update {
             it.copy(
                 importing = true,
+                enriching = false,
                 progress = "准备导入…",
                 importedCount = 0,
                 failedCount = 0,
                 imageFailedCount = 0,
+                enrichedCount = 0,
+                enrichFailedCount = 0,
                 done = false,
                 message = null
             )
@@ -567,7 +610,12 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             var imported = 0
             var failed = 0
             var imageFailed = 0
-            val succeeded = mutableSetOf<String>()
+            var enriched = 0
+            var enrichFailed = 0
+            var aiStoppedMessage: String? = null
+            val succeededKeys = mutableSetOf<String>()
+            val enrichedKeys = mutableSetOf<String>()
+            val itemIds = mutableMapOf<String, String>()
             try {
                 targets.forEachIndexed { index, rowUi ->
                     _orderImport.update { it.copy(progress = "正在导入 ${index + 1}/${targets.size}：${rowUi.row.title.take(18)}…") }
@@ -575,7 +623,26 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                         val outcome = container.orderImportService.importRow(memberId, rowUi.row)
                         imported++
                         if (outcome.imageFailed) imageFailed++
-                        succeeded += rowUi.key
+                        succeededKeys += rowUi.key
+                        itemIds[rowUi.key] = outcome.item.id
+                        if (enrichEnabled && aiStoppedMessage == null && !orderEnrichCancelRequested) {
+                            _orderImport.update {
+                                it.copy(
+                                    enriching = true,
+                                    progress = "AI 补全 ${enriched + enrichFailed + 1}/${targets.size}：${rowUi.row.title.take(18)}…"
+                                )
+                            }
+                            try {
+                                container.orderEnrichmentService.enrich(rowUi.row, outcome.item.id)
+                                enriched++
+                                enrichedKeys += rowUi.key
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                enrichFailed++
+                                aiStoppedMessage = fatalEnrichmentError(e)
+                            }
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -586,8 +653,15 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                             importedCount = imported,
                             failedCount = failed,
                             imageFailedCount = imageFailed,
+                            enrichedCount = enriched,
+                            enrichFailedCount = enrichFailed,
                             rows = current.rows.map { row ->
-                                if (row.key in succeeded) row.copy(alreadyImported = true, selected = false) else row
+                                if (row.key in succeededKeys) row.copy(
+                                    alreadyImported = true,
+                                    selected = false,
+                                    enriched = row.enriched || row.key in enrichedKeys,
+                                    itemId = itemIds[row.key] ?: row.itemId
+                                ) else row
                             }
                         )
                     }
@@ -596,15 +670,98 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 val parts = mutableListOf("导入完成：成功 $imported 件")
                 if (failed > 0) parts += "失败 $failed 件"
                 if (imageFailed > 0) parts += "其中 $imageFailed 件主图下载失败（商品已入库）"
+                if (enrichEnabled) {
+                    if (enriched > 0) parts += "AI 已补全 $enriched 件"
+                    if (enrichFailed > 0) parts += "AI 补全失败 $enrichFailed 件（可稍后重试）"
+                    if (orderEnrichCancelRequested) parts += "AI 补全已手动停止"
+                }
+                aiStoppedMessage?.let { parts += "AI 已停止：$it" }
                 val message = parts.joinToString("，")
                 _orderImport.update {
                     it.copy(
                         importing = false,
+                        enriching = false,
                         progress = null,
                         done = true,
                         importedCount = imported,
                         failedCount = failed,
                         imageFailedCount = imageFailed,
+                        enrichedCount = enriched,
+                        enrichFailedCount = enrichFailed,
+                        message = message
+                    )
+                }
+                eventChannel.trySend(message)
+            }
+        }
+    }
+
+    /** Retry or supplement AI enrichment for rows of this file that are already in the wardrobe. */
+    fun enrichAlreadyImportedOrders() {
+        val state = _orderImport.value
+        if (state.busy) return
+        if (!state.aiAvailable) {
+            eventChannel.trySend("请先在设置里配置 AI 并完成能力检查")
+            return
+        }
+        val targets = state.rows.filter { it.alreadyImported && !it.enriched && it.itemId != null }
+        if (targets.isEmpty()) {
+            eventChannel.trySend("没有需要 AI 补全的已导入衣物")
+            return
+        }
+        orderEnrichCancelRequested = false
+        _orderImport.update {
+            it.copy(
+                enriching = true,
+                progress = "准备 AI 补全…",
+                enrichedCount = 0,
+                enrichFailedCount = 0,
+                done = false,
+                message = null
+            )
+        }
+        viewModelScope.launch {
+            var enriched = 0
+            var failed = 0
+            var aiStoppedMessage: String? = null
+            val enrichedKeys = mutableSetOf<String>()
+            try {
+                targets.forEachIndexed { index, rowUi ->
+                    if (orderEnrichCancelRequested || aiStoppedMessage != null) return@forEachIndexed
+                    _orderImport.update { it.copy(progress = "AI 补全 ${index + 1}/${targets.size}：${rowUi.row.title.take(18)}…") }
+                    try {
+                        container.orderEnrichmentService.enrich(rowUi.row, rowUi.itemId!!)
+                        enriched++
+                        enrichedKeys += rowUi.key
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        failed++
+                        aiStoppedMessage = fatalEnrichmentError(e)
+                    }
+                    _orderImport.update { current ->
+                        current.copy(
+                            enrichedCount = enriched,
+                            enrichFailedCount = failed,
+                            rows = current.rows.map { row ->
+                                if (row.key in enrichedKeys) row.copy(enriched = true) else row
+                            }
+                        )
+                    }
+                }
+            } finally {
+                val parts = mutableListOf("AI 补全完成：成功 $enriched 件")
+                if (failed > 0) parts += "失败 $failed 件（可稍后重试）"
+                if (orderEnrichCancelRequested) parts += "已手动停止"
+                aiStoppedMessage?.let { parts += "AI 已停止：$it" }
+                val message = parts.joinToString("，")
+                _orderImport.update {
+                    it.copy(
+                        enriching = false,
+                        progress = null,
+                        done = true,
+                        enrichedCount = enriched,
+                        enrichFailedCount = failed,
                         message = message
                     )
                 }

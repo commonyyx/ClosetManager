@@ -5,7 +5,9 @@ import com.familywardrobe.app.data.order.ParsedOrderRow
 data class OrderImportRowUi(
     val row: ParsedOrderRow,
     val alreadyImported: Boolean,
-    val selected: Boolean
+    val selected: Boolean,
+    val enriched: Boolean = false,
+    val itemId: String? = null
 ) {
     val key: String get() = "row-${row.index}-${row.fingerprint}"
 }
@@ -29,12 +31,20 @@ data class OrderImportState(
     val importedCount: Int = 0,
     val failedCount: Int = 0,
     val imageFailedCount: Int = 0,
+    val enrichedCount: Int = 0,
+    val enrichFailedCount: Int = 0,
+    val aiAvailable: Boolean = false,
+    val enrichWithAi: Boolean = false,
+    val enriching: Boolean = false,
     val done: Boolean = false,
     val message: String? = null
 ) {
+    val busy: Boolean get() = importing || enriching || parsing
     val selectableCount: Int get() = rows.count { !it.alreadyImported }
     val selectedCount: Int get() = rows.count { it.selected && !it.alreadyImported }
     val alreadyImportedCount: Int get() = rows.count { it.alreadyImported }
+    val pendingEnrichCount: Int get() = rows.count { it.alreadyImported && !it.enriched && it.itemId != null }
+    val enrichedRowCount: Int get() = rows.count { it.enriched }
     val likelyWardrobeCount: Int get() = rows.count { it.row.categoryGuess != null }
     val closedOrderCount: Int get() = rows.count { it.row.orderClosed }
     val nonClothingCount: Int get() = rows.count { it.row.categoryGuess == null }

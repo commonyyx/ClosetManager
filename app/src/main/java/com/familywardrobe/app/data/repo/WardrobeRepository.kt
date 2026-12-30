@@ -38,6 +38,7 @@ data class ManualItemInput(
     val warmth: Int? = null,
     val formality: Int? = null,
     val brand: String? = null,
+    val size: String? = null,
     val priceFen: Long? = null,
     val purchasedAt: Long? = null,
     val location: String? = null,
@@ -117,6 +118,7 @@ class WardrobeRepository(private val db: AppDatabase) {
                 warmth = clean.warmth,
                 formality = clean.formality,
                 brand = clean.brand,
+                size = clean.size,
                 priceFen = clean.priceFen,
                 purchasedAt = clean.purchasedAt,
                 location = clean.location,
@@ -135,6 +137,7 @@ class WardrobeRepository(private val db: AppDatabase) {
                 warmth = clean.warmth,
                 formality = clean.formality,
                 brand = clean.brand,
+                size = clean.size,
                 priceFen = clean.priceFen,
                 purchasedAt = clean.purchasedAt,
                 location = clean.location,
@@ -485,6 +488,7 @@ class WardrobeRepository(private val db: AppDatabase) {
         require(input.category == null || input.category in Categories.set) { "未知品类" }
         require(input.warmth == null || input.warmth in 1..5) { "厚薄需为 1–5" }
         require(input.formality == null || input.formality in 1..5) { "正式度需为 1–5" }
+        require(input.size == null || input.size.trim().length <= 24) { "尺码过长（最多 24 个字符）" }
         require(input.priceFen == null || input.priceFen >= 0) { "价格不能为负" }
         require(input.status in ItemStatus.all) { "未知状态" }
         require(input.seasons.all { it in Seasons.set }) { "未知季节" }
@@ -493,6 +497,7 @@ class WardrobeRepository(private val db: AppDatabase) {
             colors = input.colors.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
             seasons = input.seasons.distinct(),
             brand = input.brand?.trim()?.takeIf { it.isNotEmpty() },
+            size = input.size?.trim()?.takeIf { it.isNotEmpty() }?.take(24),
             location = input.location?.trim()?.takeIf { it.isNotEmpty() },
             notes = input.notes?.trim()?.takeIf { it.isNotEmpty() }
         )
@@ -512,6 +517,7 @@ class WardrobeRepository(private val db: AppDatabase) {
             warmth = warmth,
             formality = formality,
             brand = draft.brand?.trim()?.takeIf { it.isNotEmpty() }?.take(60),
+            size = draft.size?.trim()?.takeIf { it.isNotEmpty() }?.take(24),
             priceFen = draft.priceFen?.takeIf { it >= 0 },
             location = draft.location?.trim()?.takeIf { it.isNotEmpty() }?.take(80),
             notes = draft.notes?.trim()?.takeIf { it.isNotEmpty() }?.take(500),
@@ -531,6 +537,7 @@ class WardrobeRepository(private val db: AppDatabase) {
             warmth = draft.warmth,
             formality = draft.formality,
             brand = draft.brand,
+            size = draft.size,
             priceFen = draft.priceFen,
             purchasedAt = draft.purchasedAt,
             location = draft.location,

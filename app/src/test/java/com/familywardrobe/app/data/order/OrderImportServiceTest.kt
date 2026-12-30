@@ -84,6 +84,7 @@ class OrderImportServiceTest {
         val saved = wardrobe.getItem(outcome.item.id)!!
         assertEquals("测试针织开衫", saved.name)
         assertEquals(Categories.TOP, saved.category)
+        assertEquals("M", saved.size)
         assertEquals(19900L, saved.priceFen)
         assertEquals(1_700_000_000_000L, saved.purchasedAt)
         assertEquals(memberId, saved.memberId)

@@ -308,6 +308,7 @@ fun ItemDetailScreen(state: MainUiState, viewModel: MainViewModel, itemId: Strin
                     DetailRow("厚薄", item.warmth?.let { "$it / 5" } ?: "未填写")
                     DetailRow("正式度", item.formality?.let { "$it / 5" } ?: "未填写")
                     DetailRow("品牌", item.brand ?: "未填写")
+                    DetailRow("尺码", item.size ?: "未填写")
                     DetailRow("价格", formatPriceYuan(item.priceFen) ?: "未填写")
                     DetailRow("购买日期", item.purchasedAt?.let { dateText(it) } ?: "未填写")
                     DetailRow("位置", item.location ?: "未填写")
